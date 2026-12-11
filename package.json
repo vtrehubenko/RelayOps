@@ -8,9 +8,10 @@
     "pnpm": "11.25.0"
   },
   "scripts": {
+    "test:smoke": "node scripts/smoke.mjs",
     "dev": "pnpm --filter @relayops/shared build && pnpm --parallel --filter './apps/*' dev",
     "build": "pnpm -r build",
-    "lint": "eslint . --max-warnings 0",
+    "lint": "eslint . --max-warnings 0 && pnpm --filter @relayops/web lint",
     "typecheck": "pnpm --filter @relayops/shared build && pnpm -r typecheck",
     "test": "pnpm --filter @relayops/shared build && pnpm -r test",
     "format": "prettier --write .",
