@@ -1,0 +1,44 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: postgresql://relayops:ci-postgres-only@localhost:5432/relayops?schema=public
+      POSTGRES_PASSWORD: ci-postgres-only
+      REDIS_PASSWORD: ci-redis-only
+      NEXT_PUBLIC_API_URL: http://localhost:3001
+      WEB_ORIGIN: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm infra:up
+      - run: pnpm db:validate
+      - run: pnpm format:check
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+      - run: pnpm test:smoke
+      - name: Diagnostics
+        if: failure()
+        run: |
+          docker compose logs --no-color
+
+      - name: Stop infrastructure
+        if: always()
+        run: docker compose down
