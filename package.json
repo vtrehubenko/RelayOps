@@ -9,7 +9,7 @@
   },
   "scripts": {
     "test:smoke": "node scripts/smoke.mjs",
-    "dev": "pnpm --filter @relayops/shared build && pnpm --parallel --filter './apps/*' dev",
+    "dev": "pnpm --filter @relayops/shared build && pnpm --parallel --filter @relayops/api --filter @relayops/web dev",
     "build": "pnpm -r build",
     "lint": "eslint . --max-warnings 0 && pnpm --filter @relayops/web lint",
     "typecheck": "pnpm --filter @relayops/shared build && pnpm -r typecheck",
