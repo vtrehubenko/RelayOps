@@ -8,7 +8,7 @@ without introducing microservices or a monorepo orchestrator.
 
 ```text
 Browser -> Next.js (3000)
-Browser -> NestJS (3001) -> Prisma -> PostgreSQL (future domain queries)
+Browser -> Next.js /api proxy -> NestJS (3001) -> Prisma -> PostgreSQL
                        -> BullMQ -> Redis (future jobs)
 Both applications -> @relayops/shared (contracts)
 ```
@@ -20,19 +20,22 @@ relying on a type assertion across the network boundary.
 ## Frontend
 
 App Router layouts are server components. A small client provider owns one QueryClient
-per mounted application. TanStack Query handles health polling, cancellation, retry,
-error states, and manual refresh. HTTP requests time out after five seconds. Tailwind
+per mounted application. TanStack Query handles session/workspace state, health polling,
+cancellation, retry, and error states. React Hook Form and shared Zod schemas validate
+authentication and workspace forms. HTTP requests time out after five seconds. Tailwind
 provides styling without external font downloads or a component library.
 
-The public API URL is a build-time browser setting and must never contain a secret.
+The API destination is the server-only API_URL setting; browsers use the same-origin /api proxy.
 The status card reports API liveness, not overall infrastructure readiness.
 
 ## Backend
 
-Nest modules separate health, configuration, and database access. Configuration is
+Nest modules separate health, authentication, workspaces, configuration, and database access. Configuration is
 validated at startup. CORS allows the configured web origin; it is not authentication.
-Swagger documents the health contract. DatabaseModule owns PrismaService, which connects
-lazily and disconnects on shutdown. No speculative user or event model is introduced.
+Swagger documents health, authentication, and workspace endpoints. DatabaseModule owns PrismaService, which connects
+lazily and disconnects on shutdown. User, Session, Workspace, and WorkspaceMember are
+persisted with the initial migration. See [authentication.md](authentication.md) for
+cookie/CSRF policy, password hashing, session expiry, and reusable tenant guards.
 
 BullMQ has shared connection settings but no queues or workers. Nest's Socket.IO adapter
 and WebSocket packages are available, but no placeholder gateway or event is exposed.
@@ -51,13 +54,16 @@ The lockfile fixes the dependency graph; dependency upgrades should run through 
 
 ## Verification and future work
 
-Vitest checks portable contracts and the browser HTTP client. Jest with ts-jest preserves
-decorator metadata for Nest HTTP tests and checks configuration validation. HTTP tests
-verify health JSON, CORS, and OpenAPI. CI additionally builds both applications, starts
-Compose, and performs HTTP smoke tests. CI does not deploy or push code.
+Vitest checks portable contracts, the browser HTTP client, and authentication/workspace
+forms and flows. Jest with ts-jest preserves decorator metadata for Nest HTTP tests and
+checks configuration validation. Integration tests use real PostgreSQL and Redis in
+isolated test schemas/namespaces to verify sessions, permissions, and tenant isolation.
+CI applies migrations, builds both applications, and performs HTTP smoke tests,
+including protected-page redirects. CI does not deploy or push code.
 
-Liveness is separate from readiness: add dependency readiness checks once business
-endpoints require the database and queues. Define tenancy and authentication before
-ingestion; introduce migrations with the first domain model. Production needs access
-control, HTTPS, secure configuration injection, validation for future request bodies,
-structured logs, metrics, and deployment-specific shutdown behavior.
+Phase 1 establishes authentication and tenancy before workspace-scoped endpoints and
+destinations in Phase 2. See [verification results](phase-1-verification.md). Liveness
+remains separate from dependency readiness; add a readiness endpoint before deployment.
+Production also needs trusted ingress configuration, account recovery and verification,
+structured audit logs, metrics, and deployment-specific shutdown behavior. Future
+resource queries must enforce the workspace scope described in the authentication design.

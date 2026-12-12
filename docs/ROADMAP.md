@@ -2,8 +2,8 @@
 
 ## Implementation status (2026-12-12)
 
-- Phase 0: foundation implemented. Docker/PostgreSQL/Redis verified locally; hosted GitHub Actions execution has not been verified in this task.
-- Phase 1: explicitly authorized by the owner; implementation and verification in progress. Requirements: [PHASE_1.md](PHASE_1.md). Design: [authentication.md](authentication.md).
+- Phase 0: verified. Docker/PostgreSQL/Redis run locally; the original GitHub Actions [CI run](https://github.com/vtrehubenko/RelayOps/actions/runs/48826154050) completed successfully for commit `2620932`.
+- Phase 1: implemented and verified locally, including database integration and browser flows. Requirements: [PHASE_1.md](PHASE_1.md). Design: [authentication.md](authentication.md). Results and remaining limitations: [phase-1-verification.md](phase-1-verification.md). The Phase 1 changes have not been pushed, so their hosted CI run is pending.
 - Phases 2–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
@@ -139,7 +139,7 @@ worker. Avoid unnecessary microservices.
 
 ### Phase 0 — Project initialization
 
-Status: Implemented, pending full infrastructure verification.
+Status: Implemented and verified (local infrastructure and original GitHub Actions run).
 
 - Monorepo configuration
 - Frontend and backend initialization

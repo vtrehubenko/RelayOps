@@ -2,36 +2,42 @@
 
 **Reliable webhooks. Complete visibility.**
 
-A developer-oriented SaaS foundation for webhook delivery, monitoring, debugging,
-automated retries, and analytics. This repository implements the application foundation;
-the business features are not implemented yet.
+RelayOps is a developer-oriented SaaS for webhook delivery, monitoring, and debugging.
+The current implementation provides authentication and isolated team workspaces.
+Webhook ingestion, delivery, retries, and analytics are future phases; no mock metrics
+are shown. See [the roadmap](docs/ROADMAP.md).
 
 ## Architecture
 
-| Directory           | Responsibility                                                       |
-| ------------------- | -------------------------------------------------------------------- |
-| `apps/web`          | Next.js App Router, React, Tailwind CSS, TanStack Query              |
-| `apps/api`          | NestJS, Swagger, Prisma, validated environment, BullMQ configuration |
-| `packages/shared`   | Portable TypeScript contracts and runtime validation                 |
-| `docs`              | Architecture and extension decisions                                 |
-| `.github/workflows` | Continuous integration                                               |
+| Location          | Responsibility                                                       |
+| ----------------- | -------------------------------------------------------------------- |
+| `apps/web`        | Next.js App Router, React, Tailwind, TanStack Query, React Hook Form |
+| `apps/api`        | NestJS, cookie sessions, workspace authorization, Swagger, Prisma    |
+| `packages/shared` | Framework-independent contracts and Zod input schemas                |
+| `docs`            | Roadmap, phase requirements, architecture and security decisions     |
+| `scripts`         | HTTP smoke tests and isolated database integration tests             |
 
-The browser calls the API directly. Only the API accesses infrastructure. PostgreSQL
-will store domain data; Redis will support BullMQ jobs. WebSocket dependencies are
-installed, but no gateways, queues, workers, or fake business modules are exposed.
-See [architecture](docs/architecture.md) and [project conventions](AGENTS.md).
+The browser uses same-origin `/api` requests through Next.js. The backend owns
+identity, authorization, and data access. PostgreSQL stores users, hashed sessions,
+workspaces, and memberships. Redis provides authentication rate limiting and is
+configured for future BullMQ jobs. WebSocket features are deferred.
 
-## Prerequisites
+Read [architecture](docs/architecture.md), [authentication](docs/authentication.md),
+and [project conventions](AGENTS.md) before extending the project.
 
-- Node.js 24.14.1 (see `.node-version`) and pnpm 11.25.0
-- Docker with Compose v2 for PostgreSQL and Redis
-- Available ports: 3000, 3001, 5432, 6379
+## Requirements
 
-If needed, install pnpm using `npm install --global pnpm@11.25.0`.
+- Node.js 24.14.1 and pnpm 11.25.0 (`npm install --global pnpm@11.25.0`)
+- Docker with Compose v2; for WSL enable Docker Desktop's Ubuntu integration
+- Ports 3000/3001 for applications and 5432/6379 for infrastructure, or configured alternatives
 
-## Run locally
+Use one OS environment for installation and development. Do not share generated
+`node_modules` between native Windows and WSL. In WSL this checkout is `/mnt/d/RelayOps`.
 
-From the repository root:
+## Start locally
+
+From the repository root, copy example environment files only if real files do not
+already exist (PowerShell supports `Copy-Item` in place of `cp`):
 
 ```sh
 pnpm install --frozen-lockfile
@@ -40,82 +46,102 @@ cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env.local
 ```
 
-PowerShell also supports `Copy-Item` in place of `cp`. Replace the example PostgreSQL
-and Redis passwords in root `.env` and `apps/api/.env` with matching local values.
-URL-encode special characters in the database URL password. Environment files are
-ignored by Git; never reuse development passwords in production.
+Set matching local PostgreSQL and Redis passwords in root `.env` and `apps/api/.env`.
+URL-encode special characters in `DATABASE_URL`. The database port there must match
+root `POSTGRES_PORT`. If 5432 is occupied, use 5433 in both files. Credentials in an
+existing PostgreSQL volume do not change automatically when `.env` changes.
 
 ```sh
 pnpm infra:up
-pnpm db:validate
+pnpm db:deploy
 pnpm dev
 ```
 
-Development startup generates Prisma Client before starting the API, including when
-running `pnpm --filter @relayops/api dev` directly. After changing the Prisma schema
-while the API is running, restart development or run `pnpm db:generate` manually.
+Development startup automatically generates Prisma Client. `db:deploy` applies
+committed migrations without resetting data. Never use a development reset against
+a database containing valuable data.
 
-- Frontend: <http://localhost:3000>
-- API liveness: <http://localhost:3001/health>
-- Swagger UI: <http://localhost:3001/docs>
+- Application: <http://localhost:3000>
+- Health: <http://localhost:3001/health>
+- Swagger: <http://localhost:3001/docs>
 - OpenAPI JSON: <http://localhost:3001/docs-json>
 
-The home page shows connecting, connected, and unavailable states, polls every
-15 seconds, and supports manual refresh. `NEXT_PUBLIC_API_URL` must be reachable
-from the browser and is embedded at build time. Rebuild when changing it. Set
-`WEB_ORIGIN` to the exact frontend origin when using a different host or port.
+Register, create a workspace, open the dashboard, create or switch workspaces, and
+edit settings as an owner. Sign out from the user profile dropdown. Login restores
+access to existing workspaces. Workspace selection resets to the first membership
+on a full page reload. No default accounts or seeded passwords are installed.
 
-`/health` checks **process liveness only**, not database or Redis readiness. Prisma
-connects lazily and no queue is registered, so the HTTP skeleton can start without
-infrastructure. The Prisma schema intentionally has no domain models or migrations.
-Create the initial migration with the first persisted feature.
+## Routes and API
 
-## Development commands
+Frontend: `/`, `/register`, `/login`, `/onboarding`, `/dashboard`, `/settings`.
+The final three routes require a live session; users without workspaces enter onboarding.
 
-| Command                                 | Purpose                                              |
-| --------------------------------------- | ---------------------------------------------------- |
-| `pnpm dev`                              | Build shared contracts; watch both applications      |
-| `pnpm build`                            | Generate Prisma Client and build in dependency order |
-| `pnpm lint`                             | ESLint, zero warnings allowed                        |
-| `pnpm typecheck`                        | Strict TypeScript checks                             |
-| `pnpm test`                             | Vitest contract/client tests and Jest API tests      |
-| `pnpm format` / `pnpm format:check`     | Write / verify formatting                            |
-| `pnpm db:generate` / `pnpm db:validate` | Generate client / validate Prisma schema             |
-| `pnpm db:migrate --name <name>`         | Create a migration after adding models               |
-| `pnpm db:deploy`                        | Apply committed migrations                           |
-| `pnpm infra:up` / `pnpm infra:down`     | Start / stop infrastructure, retaining volumes       |
+| Method | API path                   | Access                               |
+| ------ | -------------------------- | ------------------------------------ |
+| POST   | `/auth/register`           | Public, rate limited                 |
+| POST   | `/auth/login`              | Public, rate limited                 |
+| POST   | `/auth/logout`             | Revokes current session, idempotent  |
+| GET    | `/auth/me`                 | Authenticated                        |
+| POST   | `/workspaces`              | Authenticated; creator becomes owner |
+| GET    | `/workspaces`              | Only current user's memberships      |
+| GET    | `/workspaces/:workspaceId` | Workspace member                     |
+| PATCH  | `/workspaces/:workspaceId` | Workspace owner                      |
 
-After editing shared contracts, run `pnpm --filter @relayops/shared build` or restart
-`pnpm dev`; application watchers do not compile that package automatically.
+State-changing requests require `Origin` equal to `WEB_ORIGIN` and
+`X-RelayOps-Client: web`, including requests made with Swagger or curl. Use the same
+hostname consistently; `localhost` and `127.0.0.1` are different origins.
 
-Run `pnpm test:smoke` after building for an automated HTTP smoke test on ports 3100/3101.
-It checks health, CORS, OpenAPI, and served frontend HTML, then stops its processes.
-It does not execute browser JavaScript or verify PostgreSQL/Redis connectivity.
+## Commands
 
-For a production-mode smoke test, run `pnpm build`, then in separate terminals run
-`pnpm --filter @relayops/api start` and `pnpm --filter @relayops/web start`.
+| Command                                 | Purpose                                                                     |
+| --------------------------------------- | --------------------------------------------------------------------------- |
+| `pnpm dev`                              | Build shared contracts, generate Prisma, watch applications                 |
+| `pnpm build`                            | Generate Prisma and build in dependency order                               |
+| `pnpm lint` / `pnpm typecheck`          | ESLint / strict TypeScript                                                  |
+| `pnpm test`                             | Contract, API unit/HTTP, frontend form and flow tests                       |
+| `pnpm test:integration`                 | Real PostgreSQL/Redis authentication and tenant isolation tests             |
+| `pnpm test:smoke`                       | Built apps on 3100/3101; HTTP health, OpenAPI, and protected-route redirect |
+| `pnpm format` / `pnpm format:check`     | Write / check formatting                                                    |
+| `pnpm db:generate` / `pnpm db:validate` | Generate client / validate schema                                           |
+| `pnpm db:migrate --name <name>`         | Generate development migration after a schema change                        |
+| `pnpm db:deploy`                        | Apply committed migrations                                                  |
+| `pnpm infra:up` / `pnpm infra:down`     | Start / stop infrastructure, retaining volumes                              |
 
-## Configuration
+Integration tests require local API environment settings (or injected CI variables),
+create a random PostgreSQL schema and Redis namespace, and remove only those test
+resources. Use a development/test database account with schema creation permission.
+These tests do not reset your application tables.
 
-| File                  | Settings                                                                                       |
-| --------------------- | ---------------------------------------------------------------------------------------------- |
-| Root `.env`           | Compose PostgreSQL credentials, database name, host ports, Redis password                      |
-| `apps/api/.env`       | `NODE_ENV`, `PORT`, `WEB_ORIGIN`, `DATABASE_URL`, `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` |
-| `apps/web/.env.local` | Public `NEXT_PUBLIC_API_URL` only                                                              |
+After editing shared contracts, rebuild `@relayops/shared` or restart development.
+After editing Prisma, regenerate the client and restart the API.
 
-API startup validates configuration. Changing Compose host ports requires matching API
-settings. PostgreSQL initializes credentials only when creating its volume; changing
-`.env` does not rotate existing database credentials. Production should inject secrets
-securely instead of distributing environment files.
+## Configuration and security
 
-## Quality and next steps
+Root `.env` configures Compose. API `.env` contains `DATABASE_URL`, Redis settings,
+`WEB_ORIGIN`, `PORT`, and `NODE_ENV`. Optional `REDIS_KEY_PREFIX` defaults to `relayops`.
+Frontend `.env.local` uses server-only `API_URL` (default `http://127.0.0.1:3001`).
+The browser always calls `/api`; the former `NEXT_PUBLIC_API_URL` setting is no longer used.
+Restart/rebuild Next.js when changing the proxy destination.
 
-CI installs locked dependencies, validates Prisma, checks formatting, lints, typechecks,
-tests, and builds. It also starts Compose and smoke-tests the built HTTP applications.
-Deployment is not configured. Jest preserves Nest decorator metadata; Vitest tests
-portable shared code and browser HTTP handling.
+Sessions use random opaque tokens; only hashes are persisted. Passwords use salted
+scrypt. Cookies are HttpOnly, SameSite=Lax, and Secure with a `__Host-` prefix in
+production. HTTPS and an exact HTTPS `WEB_ORIGIN` are required for production.
+Never commit `.env`, credentials, generated clients, or build output.
 
-Next, define tenancy, authentication, endpoint ownership, and event contracts. Then add
-the initial schema and one end-to-end delivery path, with idempotency, bounded retries,
-and dependency readiness tests. Hosting, TLS, observability, rate limits, and production
-secret management remain future deployment work.
+Authentication is limited to 10 attempts per minute per observed peer IP in Redis.
+Behind the Next proxy this is a shared proxy-IP quota; trusted ingress/client IP handling
+must be designed before public deployment. Redis failures fail authentication closed.
+`/health` is liveness only, not dependency readiness.
+
+Email verification, password recovery, MFA, invitations, session cleanup jobs, and
+production audit logging are deferred. Do not deploy publicly without addressing
+these limitations. See [authentication decisions](docs/authentication.md).
+
+## CI and next phase
+
+CI installs locked dependencies, starts Compose, validates/applies migrations, checks
+formatting/lint/types, runs unit/component and database integration tests, builds, and
+runs HTTP smoke tests. Deployment and pushing code require explicit owner permission.
+
+Next: Phase 2, workspace-scoped webhook endpoints and destinations. Before arbitrary
+outbound URLs become executable, implement SSRF protection and safe redirect handling.
