@@ -9,5 +9,6 @@ import { WorkspaceGuard } from './workspace.guard';
   imports: [AuthModule, DatabaseModule],
   controllers: [WorkspacesController],
   providers: [WorkspacesService, WorkspaceGuard],
+  exports: [WorkspacesService, WorkspaceGuard],
 })
 export class WorkspacesModule {}

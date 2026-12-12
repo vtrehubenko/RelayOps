@@ -27,6 +27,7 @@
     "bullmq": "^5.63.0",
     "cookie-parser": "^1.4.7",
     "ioredis": "^5.11.1",
+    "ipaddr.js": "2.2.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "zod": "^4.1.0"

@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 
@@ -20,6 +20,8 @@ const env = {
   NODE_ENV: 'test',
   REDIS_KEY_PREFIX: schema,
   WEB_ORIGIN: 'http://localhost:3000',
+  WEBHOOK_INGESTION_ORIGIN: 'http://localhost:3001',
+  SECRETS_ENCRYPTION_KEY: randomBytes(32).toString('hex'),
 };
 const db = new PrismaClient({ datasources: { db: { url: url.toString() } } });
 const redis = new Redis({

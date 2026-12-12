@@ -1,0 +1,24 @@
+import { ApiProperty } from '@nestjs/swagger';
+import type { EndpointSummary, DestinationSummary } from '@relayops/shared';
+
+export class EndpointDto implements EndpointSummary {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) workspaceId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ description: 'Reserved URL; event ingestion arrives in Phase 3' })
+  ingestionUrl!: string;
+  @ApiProperty() isActive!: boolean;
+  @ApiProperty() hasSigningSecret!: boolean;
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  @ApiProperty({ format: 'date-time' }) updatedAt!: string;
+}
+export class DestinationDto implements DestinationSummary {
+  @ApiProperty({ format: 'uuid' }) id!: string;
+  @ApiProperty({ format: 'uuid' }) workspaceId!: string;
+  @ApiProperty({ format: 'uuid' }) endpointId!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ format: 'uri' }) url!: string;
+  @ApiProperty() isActive!: boolean;
+  @ApiProperty({ format: 'date-time' }) createdAt!: string;
+  @ApiProperty({ format: 'date-time' }) updatedAt!: string;
+}

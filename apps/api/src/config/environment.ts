@@ -4,6 +4,18 @@ const port = z.coerce.number().int().min(1).max(65535);
 const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: port.default(3001),
+  SECRETS_ENCRYPTION_KEY: z
+    .string()
+    .regex(/^[a-fA-F0-9]{64}$/, 'Use 64 hexadecimal characters')
+    .optional(),
+  WEBHOOK_INGESTION_ORIGIN: z
+    .string()
+    .refine((value) => {
+      if (!URL.canParse(value)) return false;
+      const url = new URL(value);
+      return ['http:', 'https:'].includes(url.protocol) && url.origin === value;
+    }, 'Use an HTTP(S) origin without a path')
+    .default('http://localhost:3001'),
   WEB_ORIGIN: z
     .url()
     .refine(
@@ -35,6 +47,12 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   }
   if (result.data.NODE_ENV === 'production' && !result.data.WEB_ORIGIN.startsWith('https://')) {
     throw new Error('Invalid environment: WEB_ORIGIN must use HTTPS in production');
+  }
+  if (
+    result.data.NODE_ENV === 'production' &&
+    !result.data.WEBHOOK_INGESTION_ORIGIN.startsWith('https://')
+  ) {
+    throw new Error('Invalid environment: WEBHOOK_INGESTION_ORIGIN must use HTTPS in production');
   }
   return result.data;
 }
