@@ -34,8 +34,15 @@ Nest modules separate health, authentication, workspaces, configuration, and dat
 validated at startup. CORS allows the configured web origin; it is not authentication.
 Swagger documents health, authentication, and workspace endpoints. DatabaseModule owns PrismaService, which connects
 lazily and disconnects on shutdown. User, Session, Workspace, and WorkspaceMember are
-persisted with the initial migration. See [authentication.md](authentication.md) for
+persisted with the initial migration. The second migration adds WebhookEndpoint and
+Destination with a composite workspace/endpoint foreign key. See [authentication.md](authentication.md) for
 cookie/CSRF policy, password hashing, session expiry, and reusable tenant guards.
+
+The EndpointsModule reuses those guards for owner-only configuration writes and member
+reads. A signing-secret cipher binds encrypted values to their owning endpoint. A
+destination policy rejects non-public URLs and DNS answers without sending HTTP requests.
+See [endpoint design](endpoints.md) for URL stability, encryption-key operations, and
+the required connection-time restrictions before future delivery is implemented.
 
 BullMQ has shared connection settings but no queues or workers. Nest's Socket.IO adapter
 and WebSocket packages are available, but no placeholder gateway or event is exposed.
@@ -61,8 +68,9 @@ isolated test schemas/namespaces to verify sessions, permissions, and tenant iso
 CI applies migrations, builds both applications, and performs HTTP smoke tests,
 including protected-page redirects. CI does not deploy or push code.
 
-Phase 1 establishes authentication and tenancy before workspace-scoped endpoints and
-destinations in Phase 2. See [verification results](phase-1-verification.md). Liveness
+Phase 1 establishes authentication and tenancy; Phase 2 adds workspace-scoped endpoint
+and destination configuration. Public ingestion and durable events follow in Phase 3.
+See [Phase 1 verification results](phase-1-verification.md). Liveness
 remains separate from dependency readiness; add a readiness endpoint before deployment.
 Production also needs trusted ingress configuration, account recovery and verification,
 structured audit logs, metrics, and deployment-specific shutdown behavior. Future

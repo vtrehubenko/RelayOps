@@ -3,7 +3,8 @@
 **Reliable webhooks. Complete visibility.**
 
 RelayOps is a developer-oriented SaaS for webhook delivery, monitoring, and debugging.
-The current implementation provides authentication and isolated team workspaces.
+The current implementation provides authentication, isolated team workspaces, and
+webhook endpoint/destination configuration.
 Webhook ingestion, delivery, retries, and analytics are future phases; no mock metrics
 are shown. See [the roadmap](docs/ROADMAP.md).
 
@@ -23,7 +24,7 @@ workspaces, and memberships. Redis provides authentication rate limiting and is
 configured for future BullMQ jobs. WebSocket features are deferred.
 
 Read [architecture](docs/architecture.md), [authentication](docs/authentication.md),
-and [project conventions](AGENTS.md) before extending the project.
+[endpoint configuration](docs/endpoints.md), and [project conventions](AGENTS.md) before extending the project.
 
 ## Requirements
 
@@ -75,6 +76,11 @@ on a full page reload. No default accounts or seeded passwords are installed.
 
 Frontend: `/`, `/register`, `/login`, `/onboarding`, `/dashboard`, `/settings`.
 The final three routes require a live session; users without workspaces enter onboarding.
+Protected `/endpoints` and `/endpoints/:endpointId` provide endpoint and destination
+management. Members can view configuration; workspace owners can create and edit it.
+The interface supports copying stable ingestion URLs, replacing/removing signing secrets,
+and activating/deactivating endpoints and destinations. URLs are reserved only: public
+event ingestion is not implemented until Phase 3, and no outbound HTTP requests are sent.
 
 | Method | API path                   | Access                               |
 | ------ | -------------------------- | ------------------------------------ |
@@ -90,6 +96,18 @@ The final three routes require a live session; users without workspaces enter on
 State-changing requests require `Origin` equal to `WEB_ORIGIN` and
 `X-RelayOps-Client: web`, including requests made with Swagger or curl. Use the same
 hostname consistently; `localhost` and `127.0.0.1` are different origins.
+
+Endpoint API (all workspace-scoped):
+
+| Methods    | API path                                                                     |
+| ---------- | ---------------------------------------------------------------------------- |
+| GET, POST  | `/workspaces/:workspaceId/endpoints`                                         |
+| GET, PATCH | `/workspaces/:workspaceId/endpoints/:endpointId`                             |
+| GET, POST  | `/workspaces/:workspaceId/endpoints/:endpointId/destinations`                |
+| GET, PATCH | `/workspaces/:workspaceId/endpoints/:endpointId/destinations/:destinationId` |
+
+See [endpoint design and security](docs/endpoints.md) and Swagger for request/response
+contracts. Configuration is deactivated rather than deleted, preserving stable references.
 
 ## Commands
 
@@ -123,6 +141,26 @@ Frontend `.env.local` uses server-only `API_URL` (default `http://127.0.0.1:3001
 The browser always calls `/api`; the former `NEXT_PUBLIC_API_URL` setting is no longer used.
 Restart/rebuild Next.js when changing the proxy destination.
 
+`WEBHOOK_INGESTION_ORIGIN` is a server-only API setting for reserved ingestion URLs
+(default `http://localhost:3001`; HTTPS required in production). To configure signing
+secrets, generate a key once and store it as `SECRETS_ENCRYPTION_KEY` in `apps/api/.env`:
+
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Keep this key private and back it up separately. Existing keys must be preserved;
+replacing one without re-encrypting stored secrets makes those secrets unreadable.
+Restart the API after changing environment settings. The API works without this key
+until a signing secret is submitted, at which point it returns 503 if unconfigured.
+Secrets use authenticated AES-256-GCM encryption and are never returned by the API.
+
+Destinations accept public HTTPS URLs on port 443 only. Private/reserved IPs, local
+hostnames, embedded credentials, and fragments are rejected; DNS is checked on save.
+Do not place credentials in URL query strings, which are visible to workspace members.
+Delivery is not implemented. Future delivery must validate DNS again at connection time,
+pin the validated IP, and prevent unsafe redirects; save-time validation alone is insufficient.
+
 Sessions use random opaque tokens; only hashes are persisted. Passwords use salted
 scrypt. Cookies are HttpOnly, SameSite=Lax, and Secure with a `__Host-` prefix in
 production. HTTPS and an exact HTTPS `WEB_ORIGIN` are required for production.
@@ -143,5 +181,5 @@ CI installs locked dependencies, starts Compose, validates/applies migrations, c
 formatting/lint/types, runs unit/component and database integration tests, builds, and
 runs HTTP smoke tests. Deployment and pushing code require explicit owner permission.
 
-Next: Phase 2, workspace-scoped webhook endpoints and destinations. Before arbitrary
-outbound URLs become executable, implement SSRF protection and safe redirect handling.
+Next: Phase 3, durable webhook ingestion, payload limits, signature verification,
+idempotency, and event history. Delivery and outbound transport enforcement follow in Phase 4.
