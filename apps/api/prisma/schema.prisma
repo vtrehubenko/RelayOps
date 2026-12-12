@@ -46,19 +46,56 @@ model Workspace {
 }
 
 model WebhookEndpoint {
-  id                      String        @id @default(uuid()) @db.Uuid
-  workspaceId             String        @db.Uuid
-  name                    String        @db.VarChar(80)
-  publicId                String        @unique @db.VarChar(48)
-  isActive                Boolean       @default(true)
+  id                      String         @id @default(uuid()) @db.Uuid
+  workspaceId             String         @db.Uuid
+  name                    String         @db.VarChar(80)
+  publicId                String         @unique @db.VarChar(48)
+  isActive                Boolean        @default(true)
   signingSecretCiphertext String?
-  createdAt               DateTime      @default(now())
-  updatedAt               DateTime      @updatedAt
-  workspace               Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt               DateTime       @default(now())
+  updatedAt               DateTime       @updatedAt
+  workspace               Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   destinations            Destination[]
+  events                  WebhookEvent[]
 
   @@unique([workspaceId, id])
   @@index([workspaceId, createdAt])
+}
+
+enum WebhookBodyFormat {
+  JSON
+  TEXT
+  BINARY
+}
+
+model WebhookEvent {
+  id                 String            @id @default(uuid()) @db.Uuid
+  workspaceId        String            @db.Uuid
+  endpointId         String            @db.Uuid
+  receivedAt         DateTime          @default(now())
+  contentType        String            @db.VarChar(256)
+  bodyFormat         WebhookBodyFormat
+  rawBody            Bytes
+  bodySize           Int
+  bodySha256         String            @db.Char(64)
+  headers            Json
+  signatureVerified  Boolean
+  idempotencyKeyHash String?           @db.Char(64)
+  endpoint           WebhookEndpoint   @relation(fields: [workspaceId, endpointId], references: [workspaceId, id], onDelete: Restrict)
+  dispatch           WebhookOutbox?
+
+  @@unique([endpointId, idempotencyKeyHash])
+  @@index([workspaceId, receivedAt, id])
+  @@index([workspaceId, endpointId, receivedAt, id])
+}
+
+model WebhookOutbox {
+  eventId     String       @id @db.Uuid
+  createdAt   DateTime     @default(now())
+  processedAt DateTime?
+  event       WebhookEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@index([processedAt, createdAt])
 }
 
 model Destination {
