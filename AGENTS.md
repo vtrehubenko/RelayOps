@@ -1,5 +1,8 @@
 # Project conventions
 
+- Read `docs/ROADMAP.md` for long-term context and current phase status. Implement only the explicitly assigned phase.
+- Phase 1 requirements are preserved in `docs/PHASE_1.md`; authentication and tenant boundaries are documented in `docs/authentication.md`.
+
 - RelayOps is a pnpm workspace: `apps/web` (Next.js), `apps/api` (NestJS), and `packages/shared` (portable contracts).
 - Keep code, comments, documentation, and commit messages in English.
 - Use strict TypeScript; avoid `any`, duplicated logic, premature abstractions, and fake business modules.
