@@ -12,8 +12,9 @@ import { api } from '../lib/api';
 function ConfigurationNotice() {
   return (
     <p className="mt-5 rounded-lg border border-indigo-400/20 bg-indigo-400/5 p-4 text-sm text-indigo-200">
-      Configure your sources and destinations here. Receiving events and delivery are coming in
-      later phases; ingestion URLs are reserved and do not accept events yet.
+      Active endpoints accept webhook events now. A configured secret requires an
+      X-Hub-Signature-256 HMAC-SHA256 signature. Events are stored for inspection; delivery is not
+      enabled yet.
     </p>
   );
 }

@@ -77,6 +77,7 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
               onChange={(event) => {
                 select(event.target.value);
                 if (path.startsWith('/endpoints/')) router.replace('/endpoints');
+                if (path.startsWith('/events/')) router.replace('/events');
               }}
               disabled={!workspaces.data?.length}
             >
@@ -106,9 +107,9 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
             >
               ↗ <span>Endpoints</span>
             </Link>
-            <div className="nav-disabled" aria-disabled="true">
-              ≋ Events <small>Coming soon</small>
-            </div>
+            <Link aria-current={path.startsWith('/events') ? 'page' : undefined} href="/events">
+              ≋ <span>Events</span>
+            </Link>
           </nav>
           <details className="profile">
             <summary>
