@@ -47,10 +47,13 @@ ignored by Git; never reuse development passwords in production.
 
 ```sh
 pnpm infra:up
-pnpm db:generate
 pnpm db:validate
 pnpm dev
 ```
+
+Development startup generates Prisma Client before starting the API, including when
+running `pnpm --filter @relayops/api dev` directly. After changing the Prisma schema
+while the API is running, restart development or run `pnpm db:generate` manually.
 
 - Frontend: <http://localhost:3000>
 - API liveness: <http://localhost:3001/health>
