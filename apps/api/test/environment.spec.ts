@@ -11,6 +11,8 @@ describe('environment validation', () => {
     { DATABASE_URL: '' },
     { REDIS_PASSWORD: '' },
     { WEB_ORIGIN: 'invalid' },
+    { WEB_ORIGIN: 'http://localhost:3000/path' },
+    { NODE_ENV: 'production', WEB_ORIGIN: 'http://localhost:3000' },
   ])('rejects invalid configuration: %j', (override) => {
     expect(() => validateEnvironment({ ...valid, ...override })).toThrow('Invalid environment');
   });

@@ -8,6 +8,7 @@
     "pnpm": "11.25.0"
   },
   "scripts": {
+    "test:integration": "pnpm --filter @relayops/shared build && pnpm db:generate && node scripts/integration.mjs",
     "test:smoke": "node scripts/smoke.mjs",
     "dev": "pnpm --filter @relayops/shared build && pnpm --parallel --filter @relayops/api --filter @relayops/web dev",
     "build": "pnpm -r build",

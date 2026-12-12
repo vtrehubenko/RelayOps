@@ -4,13 +4,23 @@ const port = z.coerce.number().int().min(1).max(65535);
 const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: port.default(3001),
-  WEB_ORIGIN: z.url().default('http://localhost:3000'),
+  WEB_ORIGIN: z
+    .url()
+    .refine(
+      (value) => URL.canParse(value) && new URL(value).origin === value,
+      'Use an exact origin without a path',
+    )
+    .default('http://localhost:3000'),
   DATABASE_URL: z
     .string()
     .regex(/^postgres(ql)?:\/\/.+/, 'A PostgreSQL connection URL is required'),
   REDIS_HOST: z.string().min(1).default('localhost'),
   REDIS_PORT: port.default(6379),
   REDIS_PASSWORD: z.string().min(1),
+  REDIS_KEY_PREFIX: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]+$/)
+    .default('relayops'),
 });
 
 export type Environment = z.infer<typeof environmentSchema>;
@@ -22,6 +32,9 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
     throw new Error(
       `Invalid environment: ${result.error.issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ')}`,
     );
+  }
+  if (result.data.NODE_ENV === 'production' && !result.data.WEB_ORIGIN.startsWith('https://')) {
+    throw new Error('Invalid environment: WEB_ORIGIN must use HTTPS in production');
   }
   return result.data;
 }

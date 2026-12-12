@@ -1,3 +1,5 @@
+export * from './auth';
+
 export interface HealthResponse {
   status: 'ok';
   service: 'relayops-api';
