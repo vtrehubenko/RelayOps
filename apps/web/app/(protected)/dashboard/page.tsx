@@ -26,11 +26,11 @@ export default function DashboardPage() {
         </span>
         <h2>A clean slate for your integrations.</h2>
         <p className="muted max-w-md mx-auto mt-3">
-          Webhook endpoints and event delivery are coming in the next phase. For now, manage your
-          workspace and get your account ready.
+          Configure webhook endpoints and destinations for your workspace. Receiving events and
+          delivering them will arrive in later phases.
         </p>
-        <Link className="button secondary mt-7" href="/settings">
-          Workspace settings →
+        <Link className="button secondary mt-7" href="/endpoints">
+          Manage endpoints →
         </Link>
       </section>
     </>

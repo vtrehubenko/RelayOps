@@ -74,7 +74,10 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
               id="workspace-select"
               className="mt-3"
               value={active?.id ?? ''}
-              onChange={(event) => select(event.target.value)}
+              onChange={(event) => {
+                select(event.target.value);
+                if (path.startsWith('/endpoints/')) router.replace('/endpoints');
+              }}
               disabled={!workspaces.data?.length}
             >
               <option value="" disabled>
@@ -97,9 +100,12 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
             <Link aria-current={path === '/settings' ? 'page' : undefined} href="/settings">
               ⚙ <span>Settings</span>
             </Link>
-            <div className="nav-disabled" aria-disabled="true">
-              ↗ Endpoints <small>Coming soon</small>
-            </div>
+            <Link
+              aria-current={path.startsWith('/endpoints') ? 'page' : undefined}
+              href="/endpoints"
+            >
+              ↗ <span>Endpoints</span>
+            </Link>
             <div className="nav-disabled" aria-disabled="true">
               ≋ Events <small>Coming soon</small>
             </div>
