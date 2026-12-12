@@ -42,6 +42,37 @@ model Workspace {
   createdAt DateTime          @default(now())
   updatedAt DateTime          @updatedAt
   members   WorkspaceMember[]
+  endpoints WebhookEndpoint[]
+}
+
+model WebhookEndpoint {
+  id                      String        @id @default(uuid()) @db.Uuid
+  workspaceId             String        @db.Uuid
+  name                    String        @db.VarChar(80)
+  publicId                String        @unique @db.VarChar(48)
+  isActive                Boolean       @default(true)
+  signingSecretCiphertext String?
+  createdAt               DateTime      @default(now())
+  updatedAt               DateTime      @updatedAt
+  workspace               Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  destinations            Destination[]
+
+  @@unique([workspaceId, id])
+  @@index([workspaceId, createdAt])
+}
+
+model Destination {
+  id          String          @id @default(uuid()) @db.Uuid
+  workspaceId String          @db.Uuid
+  endpointId  String          @db.Uuid
+  name        String          @db.VarChar(80)
+  url         String          @db.VarChar(2048)
+  isActive    Boolean         @default(true)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  endpoint    WebhookEndpoint @relation(fields: [workspaceId, endpointId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@index([workspaceId, endpointId, createdAt])
 }
 
 model WorkspaceMember {

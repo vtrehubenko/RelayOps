@@ -1,4 +1,5 @@
 export * from './auth';
+export * from './endpoints';
 
 export interface HealthResponse {
   status: 'ok';
