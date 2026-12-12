@@ -9,3 +9,133 @@ body {
   color: #e2e8f0;
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@layer components {
+  h1 {
+    @apply text-3xl sm:text-4xl font-semibold tracking-tight leading-tight;
+  }
+  h2 {
+    @apply text-xl font-semibold tracking-tight;
+  }
+  .brand {
+    @apply text-xl font-semibold tracking-tight text-slate-100;
+  }
+  .muted {
+    @apply text-slate-400;
+  }
+  .eyebrow {
+    @apply text-[10px] font-semibold tracking-[0.18em] text-slate-500;
+  }
+  .button {
+    @apply inline-flex items-center justify-center gap-8 rounded-lg px-4 py-3 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+  .primary {
+    @apply bg-indigo-500 text-white hover:bg-indigo-400;
+  }
+  .secondary {
+    @apply border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200;
+  }
+  .panel {
+    @apply rounded-xl border border-slate-800 bg-slate-900/40 p-6 sm:p-8;
+  }
+  .form-stack {
+    @apply flex flex-col gap-5 mt-7;
+  }
+  label {
+    @apply block text-sm font-medium text-slate-300;
+  }
+  input,
+  select {
+    @apply w-full rounded-lg border border-slate-700 bg-[#101621] px-3 py-3 text-sm text-slate-100 outline-none focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20;
+  }
+  input {
+    @apply mt-2;
+  }
+  input[aria-invalid='true'] {
+    @apply border-rose-400;
+  }
+  .field-error {
+    @apply block text-xs text-rose-300 mt-2;
+  }
+  .error-box {
+    @apply rounded-lg border border-rose-900 bg-rose-950/30 p-4 text-sm text-rose-200;
+  }
+  .auth-page {
+    @apply min-h-screen grid lg:grid-cols-2;
+  }
+  .auth-story {
+    @apply hidden lg:flex flex-col justify-between p-14 border-r border-slate-800 bg-[#0e1420];
+  }
+  .auth-story h1 {
+    @apply text-5xl mt-6;
+  }
+  .auth-story p {
+    @apply text-slate-400 mt-6 max-w-md leading-relaxed;
+  }
+  .auth-main {
+    @apply flex items-center justify-center px-6 py-16;
+  }
+  .auth-card {
+    @apply w-full max-w-sm;
+  }
+  .auth-card h2 {
+    @apply mt-4 mb-3 text-3xl;
+  }
+  .app-layout {
+    @apply min-h-screen flex flex-col md:flex-row;
+  }
+  .sidebar {
+    @apply md:w-64 md:shrink-0 md:sticky md:top-0 md:h-screen border-b md:border-b-0 md:border-r border-slate-800 bg-[#0e1420] p-6 flex flex-col;
+  }
+  .nav-stack {
+    @apply my-8 flex flex-col gap-2 text-sm;
+  }
+  .nav-stack a {
+    @apply rounded-lg px-3 py-3 flex items-center gap-3 text-slate-400 hover:bg-slate-800;
+  }
+  .nav-stack a[aria-current='page'] {
+    @apply bg-indigo-500/10 text-indigo-300;
+  }
+  .nav-disabled {
+    @apply px-3 py-3 text-slate-600 flex justify-between items-center;
+  }
+  .nav-disabled small {
+    @apply text-[9px];
+  }
+  .profile {
+    @apply mt-auto border-t border-slate-800 pt-5;
+  }
+  .profile summary {
+    @apply flex items-center gap-3 cursor-pointer text-sm;
+  }
+  .avatar {
+    @apply grid place-items-center rounded-lg h-9 w-9 bg-indigo-500/15 text-indigo-300;
+  }
+  .app-main {
+    @apply flex-1 min-w-0;
+  }
+  .app-topbar {
+    @apply border-b border-slate-800 px-6 sm:px-10 py-5 flex flex-wrap items-center justify-between gap-3 text-xs;
+  }
+  .content-area {
+    @apply max-w-6xl mx-auto px-6 sm:px-10 py-10 sm:py-14;
+  }
+  .content-area > h1,
+  .content-area > div > h1 {
+    @apply mt-4;
+  }
+  .badge {
+    @apply inline-flex rounded-md border border-slate-700 bg-slate-800/40 px-2 py-1 text-[10px] tracking-wide text-slate-400;
+  }
+  .empty-state {
+    @apply mt-8 rounded-xl border border-dashed border-slate-800 px-6 py-16 text-center;
+  }
+  .empty-icon {
+    @apply mx-auto mb-6 grid place-items-center h-14 w-14 rounded-2xl bg-indigo-500/10 text-indigo-300 text-2xl;
+  }
+  button,
+  a,
+  summary {
+    @apply focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-indigo-400;
+  }
+}

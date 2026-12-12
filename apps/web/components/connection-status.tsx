@@ -3,7 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetchHealth } from '../lib/health';
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001';
+const apiUrl = '/api';
 
 export function ConnectionStatus() {
   const query = useQuery({
