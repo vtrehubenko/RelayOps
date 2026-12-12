@@ -1,0 +1,97 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Prisma, type WebhookEndpoint } from '@prisma/client';
+import { createHash } from 'node:crypto';
+import type { IncomingHttpHeaders } from 'node:http';
+import type { IngestionReceipt } from '@relayops/shared';
+import { PrismaService } from '../database/prisma.service';
+import { decryptSecret } from '../endpoints/secret-cipher';
+import { captureHeaders, inspectBody, verifySignature } from './payload';
+
+@Injectable()
+export class IngestionService {
+  constructor(
+    private readonly db: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
+  async receive(
+    endpoint: WebhookEndpoint,
+    rawBody: Buffer,
+    headers: IncomingHttpHeaders,
+  ): Promise<IngestionReceipt> {
+    let signatureVerified = false;
+    if (endpoint.signingSecretCiphertext) {
+      let secret: string;
+      try {
+        const key = this.config.getOrThrow<string>('SECRETS_ENCRYPTION_KEY');
+        secret = decryptSecret(
+          endpoint.signingSecretCiphertext,
+          key,
+          `${endpoint.workspaceId}:${endpoint.id}`,
+        );
+      } catch {
+        throw new ServiceUnavailableException('Signature verification temporarily unavailable.');
+      }
+      const signature = headers['x-hub-signature-256'];
+      verifySignature(rawBody, typeof signature === 'string' ? signature : undefined, secret);
+      signatureVerified = true;
+    }
+    const { contentType, bodyFormat } = inspectBody(rawBody, headers['content-type']);
+    const key = headers['idempotency-key'];
+    if (key !== undefined && (typeof key !== 'string' || !/^[a-zA-Z0-9._:-]{1,128}$/.test(key)))
+      throw new BadRequestException('Invalid Idempotency-Key.');
+    const idempotencyKeyHash =
+      key === undefined ? null : createHash('sha256').update(key).digest('hex');
+    const bodySha256 = createHash('sha256').update(rawBody).digest('hex');
+    try {
+      const event = await this.db.webhookEvent.create({
+        data: {
+          workspaceId: endpoint.workspaceId,
+          endpointId: endpoint.id,
+          rawBody: new Uint8Array(rawBody),
+          bodySize: rawBody.length,
+          bodySha256,
+          contentType,
+          bodyFormat,
+          signatureVerified,
+          headers: captureHeaders(headers),
+          idempotencyKeyHash,
+          dispatch: { create: {} },
+        },
+        select: { id: true },
+      });
+      return { eventId: event.id, duplicate: false };
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002' &&
+        idempotencyKeyHash
+      ) {
+        let previous;
+        try {
+          previous = await this.db.webhookEvent.findUnique({
+            where: {
+              endpointId_idempotencyKeyHash: { endpointId: endpoint.id, idempotencyKeyHash },
+            },
+            select: { id: true, bodySha256: true, contentType: true },
+          });
+        } catch {
+          throw new ServiceUnavailableException('Event storage temporarily unavailable.');
+        }
+        if (previous) {
+          if (previous.bodySha256 !== bodySha256 || previous.contentType !== contentType)
+            throw new ConflictException(
+              'Idempotency key already used with a different payload or media type.',
+            );
+          return { eventId: previous.id, duplicate: true };
+        }
+      }
+      throw new ServiceUnavailableException('Event storage temporarily unavailable. Please retry.');
+    }
+  }
+}

@@ -10,7 +10,7 @@ describe('health HTTP endpoint', () => {
   let app: INestApplication;
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [HealthModule] }).compile();
-    app = module.createNestApplication();
+    app = module.createNestApplication({ bodyParser: false });
     configureApp(app, 'http://localhost:3000');
     await app.init();
   });

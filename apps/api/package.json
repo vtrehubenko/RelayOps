@@ -26,6 +26,7 @@
     "@relayops/shared": "workspace:*",
     "bullmq": "^5.63.0",
     "cookie-parser": "^1.4.7",
+    "express": "5.2.1",
     "ioredis": "^5.11.1",
     "ipaddr.js": "2.2.0",
     "reflect-metadata": "^0.2.2",

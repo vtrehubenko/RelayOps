@@ -13,7 +13,7 @@ export function encryptSecret(secret: string, key: string, context: string): str
   ].join('.');
 }
 
-// Used by future signature verification; never expose decrypted values through a controller.
+// Used by signature verification; never expose decrypted values through a controller.
 export function decryptSecret(envelope: string, key: string, context: string): string {
   const parts = envelope.split('.');
   const [version, iv, tag, encrypted] = parts;

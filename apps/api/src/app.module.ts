@@ -7,6 +7,7 @@ import { HealthModule } from './health/health.module';
 import { AuthModule } from './auth/auth.module';
 import { WorkspacesModule } from './workspaces/workspaces.module';
 import { EndpointsModule } from './endpoints/endpoints.module';
+import { IngestionModule } from './ingestion/ingestion.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { EndpointsModule } from './endpoints/endpoints.module';
     AuthModule,
     WorkspacesModule,
     EndpointsModule,
+    IngestionModule,
   ],
 })
 export class AppModule {}

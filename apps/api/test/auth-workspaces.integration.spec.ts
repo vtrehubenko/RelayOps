@@ -35,7 +35,7 @@ describe('authentication and tenant isolation (real PostgreSQL and Redis)', () =
   };
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = module.createNestApplication();
+    app = module.createNestApplication({ bodyParser: false });
     configureApp(app, origin);
     await app.init();
     db = app.get(PrismaService);

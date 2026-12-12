@@ -37,7 +37,7 @@ describe('endpoint configuration and tenant isolation (real PostgreSQL)', () => 
       .overrideProvider(PublicDnsResolver)
       .useValue({ addresses: async () => ['93.184.215.14'] })
       .compile();
-    app = module.createNestApplication();
+    app = module.createNestApplication({ bodyParser: false });
     configureApp(app, 'http://localhost:3000');
     await app.init();
     db = app.get(PrismaService);
@@ -244,7 +244,7 @@ describe('endpoint configuration and tenant isolation (real PostgreSQL)', () => 
       .send({ name: 'Injected', url: 'https://example.com', workspaceId: otherWorkspaceId })
       .expect(400);
   });
-  it('documents configuration routes without enabling public ingestion', async () => {
+  it('documents configuration routes and leaves ingestion POST-only', async () => {
     const spec = await request(app.getHttpServer()).get('/docs-json').expect(200);
     expect(spec.body.paths['/workspaces/{workspaceId}/endpoints'].post).toBeDefined();
     expect(

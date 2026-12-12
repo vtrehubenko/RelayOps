@@ -7,7 +7,7 @@ import { configureApp } from './configure-app';
 import type { Environment } from './config/environment';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
   const config = app.get(ConfigService<Environment, true>);
   configureApp(app, config.get('WEB_ORIGIN', { infer: true }));
   await app.listen(config.get('PORT', { infer: true }));

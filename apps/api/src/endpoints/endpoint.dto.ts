@@ -5,7 +5,7 @@ export class EndpointDto implements EndpointSummary {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) workspaceId!: string;
   @ApiProperty() name!: string;
-  @ApiProperty({ description: 'Reserved URL; event ingestion arrives in Phase 3' })
+  @ApiProperty({ description: 'POST webhook events here while the endpoint is active' })
   ingestionUrl!: string;
   @ApiProperty() isActive!: boolean;
   @ApiProperty() hasSigningSecret!: boolean;
