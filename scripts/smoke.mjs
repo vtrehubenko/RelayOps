@@ -17,12 +17,13 @@ function start(args, cwd, env = {}) {
 }
 
 async function waitFor(url) {
-  for (let attempt = 0; attempt < 30; attempt++) {
+  const deadline = Date.now() + 120000;
+  while (Date.now() < deadline) {
     if (processes.some((child) => child.exitCode !== null)) {
       throw new Error('An application exited before becoming ready');
     }
     try {
-      const response = await fetch(url, { signal: AbortSignal.timeout(1000) });
+      const response = await fetch(url, { signal: AbortSignal.timeout(3000) });
       if (response.ok) return response;
     } catch {
       /* Retry while applications start. */
@@ -39,7 +40,9 @@ try {
     DATABASE_URL: process.env.DATABASE_URL ?? 'postgresql://localhost/relayops',
     REDIS_PASSWORD: process.env.REDIS_PASSWORD ?? 'smoke-test-only',
   });
-  start([requireWeb.resolve('next/dist/bin/next'), 'start', '-p', '3100'], '../apps/web/');
+  start([requireWeb.resolve('next/dist/bin/next'), 'start', '-p', '3100'], '../apps/web/', {
+    API_URL: 'http://127.0.0.1:3101',
+  });
   const health = await (await waitFor('http://127.0.0.1:3101/health')).json();
   assert.equal(health.status, 'ok');
   assert.equal(health.service, 'relayops-api');
@@ -52,6 +55,9 @@ try {
   assert.ok(html.includes('Backend connection'));
   const spec = await (await fetch('http://127.0.0.1:3101/docs-json')).json();
   assert.ok(spec.paths['/health'].get.responses['200']);
+  const protectedPage = await fetch('http://127.0.0.1:3100/dashboard', { redirect: 'manual' });
+  assert.equal(protectedPage.status, 307);
+  assert.ok(protectedPage.headers.get('location')?.includes('/login'));
   console.log('Smoke checks passed: API health, CORS, OpenAPI, and frontend HTML.');
 } finally {
   for (const child of processes) child.kill();

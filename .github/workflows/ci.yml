@@ -16,7 +16,7 @@ jobs:
       DATABASE_URL: postgresql://relayops:ci-postgres-only@localhost:5432/relayops?schema=public
       POSTGRES_PASSWORD: ci-postgres-only
       REDIS_PASSWORD: ci-redis-only
-      NEXT_PUBLIC_API_URL: http://localhost:3001
+      API_URL: http://localhost:3001
       WEB_ORIGIN: http://localhost:3000
     steps:
       - uses: actions/checkout@v4
@@ -28,10 +28,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm infra:up
       - run: pnpm db:validate
+      - run: pnpm db:deploy
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:integration
       - run: pnpm build
       - run: pnpm test:smoke
       - name: Diagnostics
