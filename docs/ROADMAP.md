@@ -1,11 +1,12 @@
 # RelayOps — Master Project Context & Development Roadmap
 
-## Implementation status (2026-12-12)
+## Implementation status (2026-12-14)
 
 - Phase 0: verified. Docker/PostgreSQL/Redis run locally; the original GitHub Actions [CI run](https://github.com/vtrehubenko/RelayOps/actions/runs/48826154050) completed successfully for commit `2620932`.
-- Phase 1: implemented and verified locally, including database integration and browser flows. Requirements: [PHASE_1.md](PHASE_1.md). Design: [authentication.md](authentication.md). Results and remaining limitations: [phase-1-verification.md](phase-1-verification.md). The Phase 1 changes have not been pushed, so their hosted CI run is pending.
-- Phase 2: implemented and verified locally. Design and API: [endpoints.md](endpoints.md). Results: [phase-2-verification.md](phase-2-verification.md). Changes remain local; no Phase 2 hosted CI run has been executed.
-- Phases 3–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 1: implemented and verified, including database integration and browser flows. Requirements: [PHASE_1.md](PHASE_1.md). Design: [authentication.md](authentication.md). Results and remaining limitations: [phase-1-verification.md](phase-1-verification.md).
+- Phase 2: implemented and verified. Design and API: [endpoints.md](endpoints.md). Results: [phase-2-verification.md](phase-2-verification.md). Phases 1–2 were pushed through commit `03a6c6b`; [hosted CI](https://github.com/vtrehubenko/RelayOps/actions/runs/49030249885) passed.
+- Phase 3: implemented and verified locally. Design: [ingestion.md](ingestion.md). Results and limitations: [phase-3-verification.md](phase-3-verification.md). Phase 3 commits remain local; hosted CI has not run for them.
+- Phases 4–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 
@@ -219,6 +220,8 @@ An authenticated user can create a webhook endpoint, configure a
 destination, and obtain an ingestion URL associated with the workspace.
 
 ### Phase 3 — Webhook ingestion
+
+Status: implemented and verified locally. Outbound delivery remains Phase 4.
 
 Implement:
 

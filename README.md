@@ -4,8 +4,8 @@
 
 RelayOps is a developer-oriented SaaS for webhook delivery, monitoring, and debugging.
 The current implementation provides authentication, isolated team workspaces, and
-webhook endpoint/destination configuration.
-Webhook ingestion, delivery, retries, and analytics are future phases; no mock metrics
+webhook endpoint/destination configuration, durable webhook ingestion, and event history.
+Delivery, retries, and analytics are future phases; no mock metrics
 are shown. See [the roadmap](docs/ROADMAP.md).
 
 ## Architecture
@@ -79,8 +79,9 @@ The final three routes require a live session; users without workspaces enter on
 Protected `/endpoints` and `/endpoints/:endpointId` provide endpoint and destination
 management. Members can view configuration; workspace owners can create and edit it.
 The interface supports copying stable ingestion URLs, replacing/removing signing secrets,
-and activating/deactivating endpoints and destinations. URLs are reserved only: public
-event ingestion is not implemented until Phase 3, and no outbound HTTP requests are sent.
+and activating/deactivating endpoints and destinations. Active ingestion URLs accept
+public POST requests. `/events` and `/events/:eventId` show workspace-scoped event history
+and details. No outbound HTTP requests are sent.
 
 | Method | API path                   | Access                               |
 | ------ | -------------------------- | ------------------------------------ |
@@ -108,6 +109,34 @@ Endpoint API (all workspace-scoped):
 
 See [endpoint design and security](docs/endpoints.md) and Swagger for request/response
 contracts. Configuration is deactivated rather than deleted, preserving stable references.
+
+Event API:
+
+| Method | API path                                   | Access                                                    |
+| ------ | ------------------------------------------ | --------------------------------------------------------- |
+| POST   | `/ingest/:publicId`                        | Public; signature required when the endpoint has a secret |
+| GET    | `/workspaces/:workspaceId/events`          | Workspace member; endpoint filter and cursor pagination   |
+| GET    | `/workspaces/:workspaceId/events/:eventId` | Workspace member                                          |
+
+Ingestion accepts at most 256 KiB of uncompressed JSON or raw bytes. Success (202) means
+the event and its outbox record are committed, not delivered. Optional `Idempotency-Key`
+deduplicates within an endpoint; conflicting reuse returns 409. Unknown/sensitive header
+values are redacted; original payloads may contain sensitive data. See [ingestion details](docs/ingestion.md).
+
+For an active endpoint **without a signing secret**, copy its URL and send a local test:
+
+```sh
+INGESTION_URL='http://localhost:3001/ingest/REPLACE_WITH_PUBLIC_ID'
+curl -i "$INGESTION_URL" \
+  -H 'Content-Type: application/json' \
+  -H 'Idempotency-Key: demo-001' \
+  --data-binary '{"event":"demo.created"}'
+```
+
+Then refresh Events. Repeating the same request returns the same event ID. Signed
+endpoints require `X-Hub-Signature-256: sha256=<HMAC-SHA256 hex over the exact body>`.
+Ingestion uses the API origin directly and is the only POST route exempt from management
+CSRF checks. Configure a signing secret before accepting untrusted/public traffic.
 
 ## Commands
 
@@ -141,7 +170,7 @@ Frontend `.env.local` uses server-only `API_URL` (default `http://127.0.0.1:3001
 The browser always calls `/api`; the former `NEXT_PUBLIC_API_URL` setting is no longer used.
 Restart/rebuild Next.js when changing the proxy destination.
 
-`WEBHOOK_INGESTION_ORIGIN` is a server-only API setting for reserved ingestion URLs
+`WEBHOOK_INGESTION_ORIGIN` is a server-only API setting for ingestion URLs
 (default `http://localhost:3001`; HTTPS required in production). To configure signing
 secrets, generate a key once and store it as `SECRETS_ENCRYPTION_KEY` in `apps/api/.env`:
 
@@ -167,6 +196,8 @@ production. HTTPS and an exact HTTPS `WEB_ORIGIN` are required for production.
 Never commit `.env`, credentials, generated clients, or build output.
 
 Authentication is limited to 10 attempts per minute per observed peer IP in Redis.
+Ingestion allows 300 attempts/minute per observed peer IP and 120/minute per endpoint;
+Redis failures reject ingestion with 503. Requests over quota receive 429 and Retry-After.
 Behind the Next proxy this is a shared proxy-IP quota; trusted ingress/client IP handling
 must be designed before public deployment. Redis failures fail authentication closed.
 `/health` is liveness only, not dependency readiness.
@@ -181,5 +212,6 @@ CI installs locked dependencies, starts Compose, validates/applies migrations, c
 formatting/lint/types, runs unit/component and database integration tests, builds, and
 runs HTTP smoke tests. Deployment and pushing code require explicit owner permission.
 
-Next: Phase 3, durable webhook ingestion, payload limits, signature verification,
-idempotency, and event history. Delivery and outbound transport enforcement follow in Phase 4.
+Next: Phase 4, outbox dispatch, asynchronous delivery, HTTP attempt history, and outbound
+transport enforcement. Define destination snapshots and a backlog cutover policy before
+enabling delivery for existing events. Production also needs event retention and storage quotas.

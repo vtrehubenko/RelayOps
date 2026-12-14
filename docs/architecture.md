@@ -69,7 +69,13 @@ CI applies migrations, builds both applications, and performs HTTP smoke tests,
 including protected-page redirects. CI does not deploy or push code.
 
 Phase 1 establishes authentication and tenancy; Phase 2 adds workspace-scoped endpoint
-and destination configuration. Public ingestion and durable events follow in Phase 3.
+and destination configuration. Phase 3 stores original webhook bytes and redacted metadata,
+enforces signatures/idempotency/limits, and exposes workspace-scoped event history. The
+event and outbox row are written atomically; the dispatcher and delivery worker remain
+Phase 4. See [ingestion architecture](ingestion.md). Global automatic body parsing is
+disabled in favor of bounded raw ingestion parsing and JSON management parsing; only
+canonical ingestion POST routes bypass CSRF. Authentication and ingestion share the
+atomic Redis limiter implementation while using separate quotas and key namespaces.
 See [Phase 1 verification results](phase-1-verification.md). Liveness
 remains separate from dependency readiness; add a readiness endpoint before deployment.
 Production also needs trusted ingress configuration, account recovery and verification,

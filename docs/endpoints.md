@@ -1,15 +1,15 @@
 # Webhook endpoint and destination design
 
-Phase 2 provides configuration only. `/ingest/:publicId` URLs are reserved for Phase 3;
-they do not accept events yet. No HTTP delivery, probe, redirect following, or worker is
-implemented. Activation records the intended configuration for future ingestion/delivery.
+Phase 2 introduced configuration; Phase 3 now accepts events at `POST /ingest/:publicId`
+for active endpoints. See [ingestion.md](ingestion.md) for payloads, signatures, limits,
+and idempotency. No HTTP delivery, probe, redirect following, or worker is implemented.
 
 ## Ownership and lifecycle
 
 Each endpoint belongs to a workspace; each destination belongs to exactly one endpoint.
 A composite foreign key `(workspaceId, endpointId)` prevents cross-workspace attachment,
 including writes outside the API. Workspace deletion cascades to its endpoints and
-destinations. Owners create and edit configuration, members may read it. Every query is
+destinations unless retained events prevent endpoint deletion. Owners create and edit configuration, members may read it. Every query is
 scoped by workspace, and destination queries also include the parent endpoint ID.
 
 Endpoint public IDs contain 24 cryptographically random bytes and have a unique database
@@ -21,8 +21,8 @@ deactivated rather than deleted, preserving stable references for future event h
 
 An optional incoming provider signing secret can be supplied on creation, replaced on
 update, or cleared by sending `null`. Omission preserves the current secret. It is never
-returned by any API; only `hasSigningSecret` is exposed. Provider-specific signature
-verification will be implemented in Phase 3.
+returned by any API; only `hasSigningSecret` is exposed. Ingestion uses the HMAC-SHA256
+`X-Hub-Signature-256` contract; other provider signature schemes are deferred.
 
 Secrets are encrypted using Node's AES-256-GCM, with a fresh 12-byte nonce and 16-byte
 authentication tag. Additional authenticated data binds ciphertext to the workspace and
@@ -59,6 +59,6 @@ requests 401, member writes 403, and missing or inaccessible resources 404.
 | GET / POST  | `/workspaces/:workspaceId/endpoints/:endpointId/destinations`                | List / create destinations |
 | GET / PATCH | `/workspaces/:workspaceId/endpoints/:endpointId/destinations/:destinationId` | Read / update destination  |
 
-`WEBHOOK_INGESTION_ORIGIN` defines the reserved ingestion URL origin, defaults to
+`WEBHOOK_INGESTION_ORIGIN` defines the ingestion URL origin, defaults to
 `http://localhost:3001`, and must use HTTPS in production. It is independent of the web
-UI origin and must point to a publicly reachable API before Phase 3 is exposed externally.
+UI origin and must point to a publicly reachable API before ingestion is exposed externally.
