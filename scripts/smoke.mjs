@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import { spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { setTimeout } from 'node:timers/promises';
@@ -55,10 +56,20 @@ try {
   assert.ok(html.includes('Backend connection'));
   const spec = await (await fetch('http://127.0.0.1:3101/docs-json')).json();
   assert.ok(spec.paths['/health'].get.responses['200']);
+  assert.ok(spec.paths['/ingest/{publicId}'].post.responses['202']);
+  assert.ok(spec.paths['/workspaces/{workspaceId}/events'].get);
+  const oversized = await fetch(`http://127.0.0.1:3101/ingest/${'a'.repeat(48)}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/octet-stream' },
+    body: Buffer.alloc(256 * 1024 + 1),
+  });
+  assert.equal(oversized.status, 413);
   const protectedPage = await fetch('http://127.0.0.1:3100/dashboard', { redirect: 'manual' });
   assert.equal(protectedPage.status, 307);
   assert.ok(protectedPage.headers.get('location')?.includes('/login'));
-  console.log('Smoke checks passed: API health, CORS, OpenAPI, and frontend HTML.');
+  console.log(
+    'Smoke checks passed: health, CORS, OpenAPI, ingestion body limit, frontend HTML, and protected redirect.',
+  );
 } finally {
   for (const child of processes) child.kill();
 }
