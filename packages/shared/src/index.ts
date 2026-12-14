@@ -1,6 +1,7 @@
 export * from './auth';
 export * from './endpoints';
 export * from './events';
+export * from './deliveries';
 
 export interface HealthResponse {
   status: 'ok';

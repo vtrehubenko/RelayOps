@@ -1,0 +1,50 @@
+import { z } from 'zod';
+
+export const deliveryListQuerySchema = z
+  .object({
+    cursor: z.uuid().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(25),
+  })
+  .strict();
+export type DeliveryListQuery = z.infer<typeof deliveryListQuerySchema>;
+export type DeliveryStatus =
+  'PENDING' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'RETRY_SCHEDULED' | 'DEAD_LETTERED';
+export type DeliveryErrorCode =
+  | 'HTTP_ERROR'
+  | 'TIMEOUT'
+  | 'NETWORK_ERROR'
+  | 'TLS_ERROR'
+  | 'BLOCKED_DESTINATION'
+  | 'INACTIVE_TARGET'
+  | 'INTERRUPTED';
+export interface DeliverySummary {
+  id: string;
+  eventId: string;
+  destinationId: string;
+  destinationName: string;
+  url: string;
+  status: DeliveryStatus;
+  attemptCount: number;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+export interface DeliveryAttemptSummary {
+  id: string;
+  number: number;
+  startedAt: string;
+  finishedAt: string | null;
+  statusCode: number | null;
+  durationMs: number | null;
+  errorCode: DeliveryErrorCode | null;
+  retryable: boolean | null;
+}
+export interface DeliveryDetails extends DeliverySummary {
+  attempts: DeliveryAttemptSummary[];
+  attemptsTruncated: boolean;
+}
+export interface DeliveryPage {
+  deliveryEnabled: boolean;
+  items: DeliverySummary[];
+  nextCursor: string | null;
+}
