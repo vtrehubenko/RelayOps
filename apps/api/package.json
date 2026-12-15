@@ -6,6 +6,7 @@
     "dev": "prisma generate && nest start --watch",
     "build": "prisma generate && nest build",
     "start": "node dist/main.js",
+    "worker": "node dist/worker.js",
     "typecheck": "prisma generate && tsc --noEmit",
     "test": "jest --runInBand",
     "db:generate": "prisma generate",

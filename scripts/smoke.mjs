@@ -58,6 +58,12 @@ try {
   assert.ok(spec.paths['/health'].get.responses['200']);
   assert.ok(spec.paths['/ingest/{publicId}'].post.responses['202']);
   assert.ok(spec.paths['/workspaces/{workspaceId}/events'].get);
+  assert.ok(spec.paths['/workspaces/{workspaceId}/events/{eventId}/deliveries'].get);
+  assert.ok(spec.paths['/workspaces/{workspaceId}/deliveries/{deliveryId}'].get);
+  const protectedDelivery = await fetch(
+    'http://127.0.0.1:3101/workspaces/00000000-0000-4000-8000-000000000001/deliveries/00000000-0000-4000-8000-000000000002',
+  );
+  assert.equal(protectedDelivery.status, 401);
   const oversized = await fetch(`http://127.0.0.1:3101/ingest/${'a'.repeat(48)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },

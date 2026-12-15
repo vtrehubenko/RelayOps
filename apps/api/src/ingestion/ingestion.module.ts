@@ -8,10 +8,12 @@ import { IngestionService } from './ingestion.service';
 import { IngestionGuard } from './ingestion.guard';
 import { EventsService } from '../events/events.service';
 import { EventsController } from '../events/events.controller';
+import { DeliveryReadController } from '../delivery/read.controller';
+import { DeliveryReadService } from '../delivery/read.service';
 
 @Module({
   imports: [DatabaseModule, AuthModule, WorkspacesModule, RateLimitModule],
-  controllers: [IngestionController, EventsController],
-  providers: [IngestionService, IngestionGuard, EventsService],
+  controllers: [IngestionController, EventsController, DeliveryReadController],
+  providers: [IngestionService, IngestionGuard, EventsService, DeliveryReadService],
 })
 export class IngestionModule {}

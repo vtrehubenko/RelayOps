@@ -14,6 +14,9 @@ describe('environment validation', () => {
     { WEB_ORIGIN: 'http://localhost:3000/path' },
     { NODE_ENV: 'production', WEB_ORIGIN: 'http://localhost:3000' },
     { SECRETS_ENCRYPTION_KEY: 'too-short' },
+    { DELIVERY_ENABLED: 'yes' },
+    { DELIVERY_TIMEOUT_MS: 99 },
+    { DELIVERY_TIMEOUT_MS: 30001 },
     { WEBHOOK_INGESTION_ORIGIN: 'https://example.com/ingest' },
     {
       NODE_ENV: 'production',
@@ -33,5 +36,11 @@ describe('environment validation', () => {
         SECRETS_ENCRYPTION_KEY: 'ab'.repeat(32),
       }).NODE_ENV,
     ).toBe('production');
+  });
+  it('requires explicit delivery activation and bounds the transport deadline', () => {
+    expect(validateEnvironment(valid).DELIVERY_ENABLED).toBe(false);
+    expect(
+      validateEnvironment({ ...valid, DELIVERY_ENABLED: 'true', DELIVERY_TIMEOUT_MS: '2500' }),
+    ).toMatchObject({ DELIVERY_ENABLED: true, DELIVERY_TIMEOUT_MS: 2500 });
   });
 });

@@ -29,15 +29,28 @@ export class PublicDnsResolver {
 export class DestinationPolicy {
   constructor(private readonly dns: PublicDnsResolver) {}
   async validate(value: string): Promise<string> {
+    try {
+      return (await this.resolve(value)).url.toString();
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Invalid destination.',
+      );
+    }
+  }
+  async resolve(value: string): Promise<{ url: URL; address: string }> {
     const parsed = destinationUrlSchema.safeParse(value);
-    if (!parsed.success) throw new BadRequestException('Use a public HTTPS destination URL.');
+    if (!parsed.success)
+      throw new DestinationPolicyError('INVALID_URL', 'Use a public HTTPS destination URL.');
     const url = new URL(parsed.data);
     const hostname = url.hostname.replace(/^\[|\]$/g, '');
     let addresses: string[];
     try {
       addresses = isIP(hostname) ? [hostname] : await this.dns.addresses(hostname);
     } catch {
-      throw new BadRequestException('Destination hostname could not be resolved.');
+      throw new DestinationPolicyError(
+        'DNS_FAILURE',
+        'Destination hostname could not be resolved.',
+      );
     }
     if (
       !addresses.length ||
@@ -47,7 +60,19 @@ export class DestinationPolicy {
         return ipaddr.parse(address).range() !== 'unicast';
       })
     )
-      throw new BadRequestException('Destination must resolve exclusively to public IP addresses.');
-    return url.toString();
+      throw new DestinationPolicyError(
+        'UNSAFE_ADDRESS',
+        'Destination must resolve exclusively to public IP addresses.',
+      );
+    return { url, address: addresses[0]! };
+  }
+}
+
+export class DestinationPolicyError extends Error {
+  constructor(
+    public readonly code: 'INVALID_URL' | 'DNS_FAILURE' | 'UNSAFE_ADDRESS',
+    message: string,
+  ) {
+    super(message);
   }
 }

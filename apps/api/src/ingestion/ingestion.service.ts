@@ -49,21 +49,37 @@ export class IngestionService {
       key === undefined ? null : createHash('sha256').update(key).digest('hex');
     const bodySha256 = createHash('sha256').update(rawBody).digest('hex');
     try {
-      const event = await this.db.webhookEvent.create({
-        data: {
-          workspaceId: endpoint.workspaceId,
-          endpointId: endpoint.id,
-          rawBody: new Uint8Array(rawBody),
-          bodySize: rawBody.length,
-          bodySha256,
-          contentType,
-          bodyFormat,
-          signatureVerified,
-          headers: captureHeaders(headers),
-          idempotencyKeyHash,
-          dispatch: { create: {} },
-        },
-        select: { id: true },
+      const event = await this.db.$transaction(async (tx) => {
+        const deliveryEligible = this.config.get<boolean>('DELIVERY_ENABLED') === true;
+        const targets = deliveryEligible
+          ? await tx.destination.findMany({
+              where: { workspaceId: endpoint.workspaceId, endpointId: endpoint.id, isActive: true },
+              select: { id: true, name: true, url: true },
+            })
+          : [];
+        return tx.webhookEvent.create({
+          data: {
+            workspaceId: endpoint.workspaceId,
+            endpointId: endpoint.id,
+            rawBody: new Uint8Array(rawBody),
+            bodySize: rawBody.length,
+            bodySha256,
+            contentType,
+            bodyFormat,
+            signatureVerified,
+            headers: captureHeaders(headers),
+            idempotencyKeyHash,
+            dispatch: { create: { deliveryEligible } },
+            deliveries: {
+              create: targets.map((target) => ({
+                destinationId: target.id,
+                destinationName: target.name,
+                url: target.url,
+              })),
+            },
+          },
+          select: { id: true },
+        });
       });
       return { eventId: event.id, duplicate: false };
     } catch (error) {

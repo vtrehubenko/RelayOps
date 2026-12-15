@@ -18,6 +18,7 @@ const env = {
   ...process.env,
   DATABASE_URL: url.toString(),
   NODE_ENV: 'test',
+  DELIVERY_ENABLED: 'false',
   REDIS_KEY_PREFIX: schema,
   WEB_ORIGIN: 'http://localhost:3000',
   WEBHOOK_INGESTION_ORIGIN: 'http://localhost:3001',
