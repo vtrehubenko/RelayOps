@@ -7,6 +7,13 @@ export const deliveryListQuerySchema = z
   })
   .strict();
 export type DeliveryListQuery = z.infer<typeof deliveryListQuerySchema>;
+export const activityQuerySchema = deliveryListQuerySchema.extend({
+  search: z.string().trim().min(1).max(80).optional(),
+  order: z.enum(['asc', 'desc']).optional(),
+  filter: z.enum(['failed', 'pending', 'successful']).optional(),
+});
+export type ActivityQuery = z.infer<typeof activityQuerySchema>;
+export type DeliveryActivity = Pick<DeliveryPage, 'items' | 'nextCursor'>;
 export type DeliveryStatus =
   | 'PENDING'
   | 'PROCESSING'

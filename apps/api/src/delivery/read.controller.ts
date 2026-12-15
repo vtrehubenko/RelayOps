@@ -5,7 +5,8 @@ import { AuthGuard, type AuthRequest } from '../auth/auth.guard';
 import { WorkspaceGuard } from '../workspaces/workspace.guard';
 import { InputPipe } from '../common/input.pipe';
 import { DeliveryReadService } from './read.service';
-import { DeliveryPageDto, DeliveryDetailsDto } from './read.dto';
+import { DeliveryActivityDto, DeliveryPageDto, DeliveryDetailsDto } from './read.dto';
+import { activityQuerySchema, type ActivityQuery } from '@relayops/shared';
 
 @ApiTags('deliveries')
 @ApiCookieAuth()
@@ -16,6 +17,23 @@ import { DeliveryPageDto, DeliveryDetailsDto } from './read.dto';
 @UseGuards(AuthGuard, WorkspaceGuard)
 export class DeliveryReadController {
   constructor(private readonly deliveries: DeliveryReadService) {}
+  @Get('deliveries')
+  @ApiQuery({ name: 'filter', required: false, enum: ['failed', 'pending', 'successful'] })
+  @ApiQuery({
+    name: 'search',
+    required: false,
+    description: 'Destination name, event ID or delivery ID',
+  })
+  @ApiQuery({ name: 'order', required: false, enum: ['asc', 'desc'] })
+  @ApiQuery({ name: 'cursor', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
+  @ApiResponse({ status: 200, type: DeliveryActivityDto })
+  activity(
+    @Req() req: AuthRequest,
+    @Query(new InputPipe(activityQuerySchema)) input: ActivityQuery,
+  ) {
+    return this.deliveries.activity(req.workspace.id, input);
+  }
   @Get('events/:eventId/deliveries')
   @ApiParam({ name: 'eventId', format: 'uuid' })
   @ApiQuery({ name: 'cursor', required: false, format: 'uuid' })

@@ -4,6 +4,8 @@ export const eventListQuerySchema = z
   .object({
     endpointId: z.uuid().optional(),
     failedOnly: z.literal('true').optional(),
+    search: z.string().trim().min(1).max(80).optional(),
+    order: z.enum(['asc', 'desc']).optional(),
     cursor: z.uuid().optional(),
     limit: z.coerce.number().int().min(1).max(100).default(25),
   })

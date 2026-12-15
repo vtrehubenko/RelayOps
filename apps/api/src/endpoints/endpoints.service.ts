@@ -97,8 +97,8 @@ export class EndpointsService {
       }),
     );
   }
-  async listDestinations(workspaceId: string, endpointId: string) {
-    await this.details(workspaceId, endpointId);
+  async listDestinations(workspaceId: string, endpointId?: string) {
+    if (endpointId) await this.details(workspaceId, endpointId);
     return (
       await this.db.destination.findMany({
         where: { workspaceId, endpointId },

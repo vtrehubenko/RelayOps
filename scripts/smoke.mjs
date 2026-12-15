@@ -58,6 +58,8 @@ try {
   assert.ok(spec.paths['/health'].get.responses['200']);
   assert.ok(spec.paths['/ingest/{publicId}'].post.responses['202']);
   assert.ok(spec.paths['/workspaces/{workspaceId}/events'].get);
+  for (const name of ['dashboard', 'deliveries', 'destinations'])
+    assert.ok(spec.paths[`/workspaces/{workspaceId}/${name}`].get);
   assert.ok(spec.paths['/workspaces/{workspaceId}/events/{eventId}/deliveries'].get);
   assert.ok(spec.paths['/workspaces/{workspaceId}/deliveries/{deliveryId}'].get);
   assert.ok(spec.paths['/workspaces/{workspaceId}/deliveries/{deliveryId}/replay'].post);

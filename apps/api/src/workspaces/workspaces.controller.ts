@@ -43,6 +43,17 @@ export class WorkspacesController {
   details(@Req() request: AuthRequest) {
     return request.workspace;
   }
+  @Get(':workspaceId/dashboard')
+  @UseGuards(WorkspaceGuard)
+  @ApiParam({ name: 'workspaceId', format: 'uuid' })
+  @ApiResponse({
+    status: 200,
+    description:
+      'Workspace totals, terminal delivery success percentage, HTTP mean duration and seven UTC days of event counts',
+  })
+  dashboard(@Req() request: AuthRequest) {
+    return this.workspaces.dashboard(request.workspace.id);
+  }
   @Patch(':workspaceId')
   @ApiResponse({ status: 200, type: WorkspaceDto })
   @UseGuards(WorkspaceGuard)

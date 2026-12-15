@@ -54,6 +54,8 @@ export class EventsController {
   constructor(private readonly events: EventsService) {}
   @Get()
   @ApiQuery({ name: 'endpointId', required: false, format: 'uuid' })
+  @ApiQuery({ name: 'order', required: false, enum: ['asc', 'desc'] })
+  @ApiQuery({ name: 'search', required: false, description: 'Endpoint name or full event ID' })
   @ApiQuery({
     name: 'failedOnly',
     required: false,

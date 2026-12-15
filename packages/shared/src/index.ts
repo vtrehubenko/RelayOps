@@ -3,6 +3,17 @@ export * from './endpoints';
 export * from './events';
 export * from './deliveries';
 
+export interface DashboardSummary {
+  receivedEvents: number;
+  successfulDeliveries: number;
+  failedDeliveries: number;
+  successRate: number | null;
+  averageResponseMs: number | null;
+  activeEndpoints: number;
+  pendingJobs: number;
+  traffic: { day: string; count: number }[];
+}
+
 export interface HealthResponse {
   status: 'ok';
   service: 'relayops-api';

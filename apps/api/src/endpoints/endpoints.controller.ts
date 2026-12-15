@@ -62,19 +62,25 @@ const idPipe = new ParseUUIDPipe({ errorHttpStatusCode: 404 });
   status: 404,
   description: 'Resource missing or outside the authorized workspace/endpoint',
 })
-@Controller('workspaces/:workspaceId/endpoints')
+@Controller('workspaces/:workspaceId')
 @UseGuards(AuthGuard, WorkspaceGuard)
 export class EndpointsController {
   constructor(private readonly endpoints: EndpointsService) {}
 
-  @Get()
+  @Get('destinations')
+  @ApiResponse({ status: 200, type: [DestinationDto] })
+  allDestinations(@Req() req: AuthRequest) {
+    return this.endpoints.listDestinations(req.workspace.id);
+  }
+
+  @Get('endpoints')
   @ApiOperation({ summary: 'List workspace endpoints' })
   @ApiResponse({ status: 200, type: [EndpointDto] })
   list(@Req() req: AuthRequest) {
     return this.endpoints.list(req.workspace.id);
   }
 
-  @Post()
+  @Post('endpoints')
   @OwnerOnly()
   @ApiOperation({ summary: 'Create an endpoint and reserve its stable ingestion URL' })
   @ApiBody({
@@ -94,14 +100,14 @@ export class EndpointsController {
     return this.endpoints.create(req.workspace.id, input);
   }
 
-  @Get(':endpointId')
+  @Get('endpoints/:endpointId')
   @ApiParam({ name: 'endpointId', format: 'uuid' })
   @ApiResponse({ status: 200, type: EndpointDto })
   details(@Req() req: AuthRequest, @Param('endpointId', idPipe) id: string) {
     return this.endpoints.details(req.workspace.id, id);
   }
 
-  @Patch(':endpointId')
+  @Patch('endpoints/:endpointId')
   @OwnerOnly()
   @ApiParam({ name: 'endpointId', format: 'uuid' })
   @ApiBody({
@@ -126,14 +132,14 @@ export class EndpointsController {
     return this.endpoints.update(req.workspace.id, id, input);
   }
 
-  @Get(':endpointId/destinations')
+  @Get('endpoints/:endpointId/destinations')
   @ApiParam({ name: 'endpointId', format: 'uuid' })
   @ApiResponse({ status: 200, type: [DestinationDto] })
   listDestinations(@Req() req: AuthRequest, @Param('endpointId', idPipe) id: string) {
     return this.endpoints.listDestinations(req.workspace.id, id);
   }
 
-  @Post(':endpointId/destinations')
+  @Post('endpoints/:endpointId/destinations')
   @OwnerOnly()
   @ApiParam({ name: 'endpointId', format: 'uuid' })
   @ApiBody({
@@ -153,7 +159,7 @@ export class EndpointsController {
     return this.endpoints.createDestination(req.workspace.id, id, input);
   }
 
-  @Get(':endpointId/destinations/:destinationId')
+  @Get('endpoints/:endpointId/destinations/:destinationId')
   @ApiParam({ name: 'endpointId', format: 'uuid' })
   @ApiParam({ name: 'destinationId', format: 'uuid' })
   @ApiResponse({ status: 200, type: DestinationDto })
@@ -165,7 +171,7 @@ export class EndpointsController {
     return this.endpoints.destination(req.workspace.id, endpointId, id);
   }
 
-  @Patch(':endpointId/destinations/:destinationId')
+  @Patch('endpoints/:endpointId/destinations/:destinationId')
   @OwnerOnly()
   @ApiParam({ name: 'endpointId', format: 'uuid' })
   @ApiParam({ name: 'destinationId', format: 'uuid' })

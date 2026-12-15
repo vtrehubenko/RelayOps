@@ -1,6 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { isUtf8 } from 'node:buffer';
+import { z } from 'zod';
 import type { EventListQuery, EventSummary, EventPage, EventDetails } from '@relayops/shared';
 import { PrismaService } from '../database/prisma.service';
 
@@ -34,6 +35,19 @@ export class EventsService {
   constructor(private readonly db: PrismaService) {}
   async list(workspaceId: string, input: EventListQuery): Promise<EventPage> {
     const where: Prisma.WebhookEventWhereInput = { workspaceId, endpointId: input.endpointId };
+    const order = input.order ?? 'desc';
+    const compare = order === 'asc' ? 'gt' : 'lt';
+    if (input.search) {
+      const term = input.search;
+      where.AND = {
+        OR: [
+          {
+            endpoint: { name: { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } },
+          },
+          ...(z.uuid().safeParse(term).success ? [{ id: term }] : []),
+        ],
+      };
+    }
     if (input.failedOnly)
       where.deliveries = { some: { status: { in: ['FAILED', 'DEAD_LETTERED'] } } };
     if (
@@ -51,14 +65,14 @@ export class EventsService {
       });
       if (!cursor) throw new NotFoundException('Event cursor not found.');
       where.OR = [
-        { receivedAt: { lt: cursor.receivedAt } },
-        { receivedAt: cursor.receivedAt, id: { lt: cursor.id } },
+        { receivedAt: { [compare]: cursor.receivedAt } },
+        { receivedAt: cursor.receivedAt, id: { [compare]: cursor.id } },
       ];
     }
     const rows = await this.db.webhookEvent.findMany({
       where,
       select: summarySelect,
-      orderBy: [{ receivedAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ receivedAt: order }, { id: order }],
       take: input.limit + 1,
     });
     const items = rows.slice(0, input.limit).map(summary);

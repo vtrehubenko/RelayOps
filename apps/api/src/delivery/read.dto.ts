@@ -48,10 +48,12 @@ class AttemptDto implements DeliveryAttemptSummary {
   errorCode!: DeliveryErrorCode | null;
   @ApiProperty({ type: Boolean, nullable: true }) retryable!: boolean | null;
 }
-export class DeliveryPageDto {
-  @ApiProperty() deliveryEnabled!: boolean;
+export class DeliveryActivityDto {
   @ApiProperty({ type: [DeliverySummaryDto] }) items!: DeliverySummaryDto[];
   @ApiProperty({ type: String, nullable: true }) nextCursor!: string | null;
+}
+export class DeliveryPageDto extends DeliveryActivityDto {
+  @ApiProperty() deliveryEnabled!: boolean;
 }
 export class DeliveryDetailsDto extends DeliverySummaryDto {
   @ApiProperty({ type: [AttemptDto] }) attempts!: AttemptDto[];

@@ -407,6 +407,66 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
     });
     await act(id, 'replay', 2).expect(409);
   });
+  it('computes workspace totals, filters activity and isolates related directories', async () => {
+    const get = (path: string, session = cookie, tenant = workspaceId) =>
+      request(app.getHttpServer()).get(`/workspaces/${tenant}/${path}`).set('Cookie', session);
+    const blank = await get('dashboard').expect(200);
+    expect(blank.body).toMatchObject({
+      receivedEvents: 0,
+      successRate: null,
+      averageResponseMs: null,
+    });
+    const endpoint = await source(['/ok', '/redirect', '/error', '/ok']);
+    const event = await receivedEvent(endpoint.publicId);
+    const [success, permanent, retry, cancelled] = event.deliveries;
+    await processor.process(success!.id);
+    await processor.process(permanent!.id);
+    await processor.process(retry!.id);
+    await act(cancelled!.id, 'cancel', 0).expect(204);
+    const report = await get('dashboard').expect(200);
+    expect(report.body).toMatchObject({
+      receivedEvents: 1,
+      successfulDeliveries: 1,
+      failedDeliveries: 1,
+      successRate: 50,
+      activeEndpoints: 1,
+      pendingJobs: 1,
+      averageResponseMs: expect.any(Number),
+    });
+    expect(report.body.traffic).toHaveLength(7);
+    expect(report.body.traffic).toContainEqual({
+      day: event.receivedAt.toISOString().slice(0, 10),
+      count: 1,
+    });
+    expect((await get('destinations').expect(200)).body).toHaveLength(4);
+    expect((await get('deliveries?filter=failed&search=target').expect(200)).body.items).toEqual([
+      expect.objectContaining({ id: permanent!.id }),
+    ]);
+    expect((await get('deliveries?filter=pending').expect(200)).body.items).toEqual([
+      expect.objectContaining({ id: retry!.id }),
+    ]);
+    const first = await get('deliveries?order=asc&limit=2').expect(200);
+    const last = await get('deliveries?order=asc&limit=2&cursor=' + first.body.nextCursor).expect(
+      200,
+    );
+    expect(
+      new Set([...first.body.items, ...last.body.items].map((row: { id: string }) => row.id)).size,
+    ).toBe(4);
+    await get('deliveries?order=invalid').expect(400);
+    await receivedEvent(endpoint.publicId);
+    expect((await get('events?search=' + event.id).expect(200)).body.items).toHaveLength(1);
+    expect((await get('events?order=asc&limit=1&search=source').expect(200)).body.items[0].id).toBe(
+      event.id,
+    );
+    for (const resource of ['dashboard', 'deliveries', 'destinations'])
+      await get(resource, outsider).expect(404);
+    expect(
+      (await get('dashboard', outsider, otherWorkspaceId).expect(200)).body.receivedEvents,
+    ).toBe(0);
+    expect((await get('deliveries', outsider, otherWorkspaceId).expect(200)).body.items).toEqual(
+      [],
+    );
+  });
   it('allows only one concurrent claim for a delivery', async () => {
     const endpoint = await source(['/slow']);
     const event = await receivedEvent(endpoint.publicId);

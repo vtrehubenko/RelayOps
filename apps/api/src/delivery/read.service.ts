@@ -1,10 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import type { Delivery, Prisma } from '@prisma/client';
+import { z } from 'zod';
 import type {
   DeliveryDetails,
   DeliverySummary,
   DeliveryPage,
   DeliveryListQuery,
+  ActivityQuery,
+  DeliveryActivity,
 } from '@relayops/shared';
 import { PrismaService } from '../database/prisma.service';
 
@@ -38,7 +41,33 @@ export class DeliveryReadService {
       select: { dispatch: { select: { deliveryEligible: true } } },
     });
     if (!event) throw new NotFoundException('Event not found.');
-    const where: Prisma.DeliveryWhereInput = { workspaceId, eventId };
+    return {
+      deliveryEnabled: event.dispatch?.deliveryEligible ?? false,
+      ...(await this.page({ workspaceId, eventId }, input, 'asc')),
+    };
+  }
+  async activity(workspaceId: string, input: ActivityQuery) {
+    const where: Prisma.DeliveryWhereInput = { workspaceId };
+    if (input.filter === 'failed') where.status = { in: ['FAILED', 'DEAD_LETTERED'] };
+    if (input.filter === 'pending')
+      where.status = { in: ['PENDING', 'PROCESSING', 'RETRY_SCHEDULED'] };
+    if (input.filter === 'successful') where.status = 'SUCCEEDED';
+    const term = input.search;
+    if (term)
+      where.AND = {
+        OR: [
+          { destinationName: { contains: term.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' } },
+          ...(z.uuid().safeParse(term).success ? [{ id: term }, { eventId: term }] : []),
+        ],
+      };
+    return this.page(where, input, input.order ?? 'desc');
+  }
+  private async page(
+    where: Prisma.DeliveryWhereInput,
+    input: DeliveryListQuery,
+    order: 'asc' | 'desc',
+  ): Promise<DeliveryActivity> {
+    const compare = order === 'asc' ? 'gt' : 'lt';
     if (input.cursor) {
       const cursor = await this.db.delivery.findFirst({
         where: { ...where, id: input.cursor },
@@ -46,18 +75,17 @@ export class DeliveryReadService {
       });
       if (!cursor) throw new NotFoundException('Delivery cursor not found.');
       where.OR = [
-        { createdAt: { gt: cursor.createdAt } },
-        { createdAt: cursor.createdAt, id: { gt: cursor.id } },
+        { createdAt: { [compare]: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { [compare]: cursor.id } },
       ];
     }
     const rows = await this.db.delivery.findMany({
       where,
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      orderBy: [{ createdAt: order }, { id: order }],
       take: input.limit + 1,
     });
     const items = rows.slice(0, input.limit).map(summary);
     return {
-      deliveryEnabled: event.dispatch?.deliveryEligible ?? false,
       items,
       nextCursor: rows.length > input.limit ? items.at(-1)!.id : null,
     };
