@@ -40,11 +40,21 @@ try {
     [requireApi.resolve('prisma/build/index.js'), 'migrate', 'deploy'],
     { cwd: api, env, stdio: 'inherit' },
   );
-  execFileSync(
-    process.execPath,
-    [requireApi.resolve('jest/bin/jest'), '--config', 'jest.integration.config.cjs', '--runInBand'],
-    { cwd: api, env, stdio: 'inherit' },
-  );
+  if (process.argv.includes('--live')) {
+    const { checkLive } = await import('./live-smoke.mjs');
+    await checkLive(db, env);
+  } else {
+    execFileSync(
+      process.execPath,
+      [
+        requireApi.resolve('jest/bin/jest'),
+        '--config',
+        'jest.integration.config.cjs',
+        '--runInBand',
+      ],
+      { cwd: api, env, stdio: 'inherit' },
+    );
+  }
   console.log('Integration suite passed using an isolated database schema.');
 } finally {
   // Only the randomly generated schema and Redis namespace from this run are removed.

@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer } from 'node:net';
+import { setTimeout } from 'node:timers/promises';
+
+// Exercise the built Next rewrite, not just a direct connection to Nest.
+export async function checkLive(db, env) {
+  const web = new URL('../apps/web/', import.meta.url);
+  const api = new URL('../apps/api/', import.meta.url);
+  const routes = JSON.parse(readFileSync(new URL('.next/routes-manifest.json', web), 'utf8'));
+  const target = routes.rewrites.afterFiles.find(
+    (row) => row.source === '/api/:path*',
+  )?.destination;
+  assert.match(
+    target ?? '',
+    /^http:\/\/(?:localhost|127\.0\.0\.1):3001\/:path\*$/,
+    'Build with the default local API URL first.',
+  );
+  assert.match(env.REDIS_KEY_PREFIX, /^test_[a-f0-9]{32}$/);
+  assert.equal(new URL(env.DATABASE_URL).searchParams.get('schema'), env.REDIS_KEY_PREFIX);
+  const origin = 'http://127.0.0.1:3197';
+  const requireApi = createRequire(new URL('package.json', api));
+  const requireWeb = createRequire(new URL('package.json', web));
+  const { WebSocket } = requireApi('ws');
+  const processes = [];
+  let socket;
+  async function start(cwd, args, settings, url) {
+    const probe = createServer();
+    probe.listen(Number(new URL(url).port), '127.0.0.1');
+    await once(probe, 'listening');
+    await new Promise((resolve) => probe.close(resolve));
+    const child = spawn(process.execPath, args, { cwd, env: settings, stdio: 'inherit' });
+    processes.push(child);
+    const deadline = Date.now() + 120000;
+    while (Date.now() < deadline) {
+      if (child.exitCode !== null)
+        throw new Error('Test server exited. Check ports 3001 and 3197.');
+      const response = await fetch(url, { signal: AbortSignal.timeout(2000) }).catch(() => null);
+      if (response?.ok) return;
+      await setTimeout(500);
+    }
+    throw new Error('Test server did not start');
+  }
+  try {
+    await start(
+      api,
+      ['dist/main.js'],
+      { ...env, WEB_ORIGIN: origin, PORT: '3001' },
+      'http://127.0.0.1:3001/health',
+    );
+    await start(
+      web,
+      [requireWeb.resolve('next/dist/bin/next'), 'start', '-H', '127.0.0.1', '-p', '3197'],
+      { NODE_ENV: 'production', PATH: process.env.PATH, API_URL: 'http://127.0.0.1:3001' },
+      origin,
+    );
+    const workspace = await db.workspace.create({
+      data: { name: 'Live smoke', slug: randomUUID() },
+    });
+    const token = randomBytes(32).toString('hex');
+    await db.user.create({
+      data: {
+        email: randomUUID() + '@example.com',
+        name: 'Test member',
+        passwordHash: 'unusable-test-fixture',
+        memberships: { create: { workspaceId: workspace.id } },
+        sessions: {
+          create: {
+            tokenHash: createHash('sha256').update(token).digest('hex'),
+            expiresAt: new Date(Date.now() + 60000),
+          },
+        },
+      },
+    });
+    const endpoint = await db.webhookEndpoint.create({
+      data: {
+        name: 'Probe',
+        workspaceId: workspace.id,
+        publicId: randomBytes(24).toString('hex'),
+      },
+    });
+    const headers = { Cookie: 'relayops_session=' + token };
+    socket = new WebSocket('ws://127.0.0.1:3197/api/live/' + workspace.id, {
+      headers,
+      origin,
+      handshakeTimeout: 10000,
+    });
+    const read = async () =>
+      JSON.parse(
+        (await once(socket, 'message', { signal: AbortSignal.timeout(15000) }))[0].toString(),
+      );
+    assert.deepEqual(await read(), { workspaceId: workspace.id, type: 'ready' });
+    const [hint, response] = await Promise.all([
+      read(),
+      fetch(origin + '/api/ingest/' + endpoint.publicId, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+        signal: AbortSignal.timeout(10000),
+      }),
+    ]);
+    assert.equal(response.status, 202);
+    const { eventId } = await response.json();
+    assert.deepEqual(hint, { workspaceId: workspace.id, type: 'event', eventId });
+    const dashboard = await fetch(origin + '/api/workspaces/' + workspace.id + '/dashboard', {
+      headers,
+    });
+    assert.equal((await dashboard.json()).receivedEvents, 1);
+    console.log('Authenticated WebSocket, ingestion and dashboard refresh passed through Next.js.');
+  } finally {
+    socket?.terminate();
+    for (const child of processes) child.kill();
+  }
+}

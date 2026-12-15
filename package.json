@@ -10,6 +10,7 @@
   "scripts": {
     "test:integration": "pnpm --filter @relayops/shared build && pnpm db:generate && node scripts/integration.mjs",
     "test:smoke": "node scripts/smoke.mjs",
+    "test:live": "node scripts/integration.mjs --live",
     "worker": "pnpm --filter @relayops/api worker",
     "dev": "pnpm --filter @relayops/shared build && pnpm --parallel --filter @relayops/api --filter @relayops/web dev",
     "build": "pnpm -r build",
