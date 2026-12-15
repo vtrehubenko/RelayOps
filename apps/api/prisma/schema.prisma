@@ -165,6 +165,8 @@ model Delivery {
   @@unique([eventId, destinationId])
   @@unique([workspaceId, id])
   @@index([workspaceId, eventId, createdAt, id])
+  @@index([workspaceId, finishedAt])
+  @@index([workspaceId, endpointId, finishedAt])
   @@index([status, queuedAt, leaseUntil])
   @@index([status, nextAttemptAt])
 }
@@ -184,6 +186,7 @@ model DeliveryAttempt {
   delivery    Delivery           @relation(fields: [workspaceId, deliveryId], references: [workspaceId, id], onDelete: Cascade)
 
   @@unique([deliveryId, number])
+  @@index([workspaceId, finishedAt])
 }
 
 model WorkspaceMember {
