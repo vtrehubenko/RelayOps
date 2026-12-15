@@ -10,6 +10,7 @@ import { AppShell, useWorkspace } from './app-shell';
 
 const router = vi.hoisted(() => ({ replace: vi.fn(), push: vi.fn(), refresh: vi.fn() }));
 vi.mock('next/navigation', () => ({ useRouter: () => router, usePathname: () => '/dashboard' }));
+vi.mock('./live-monitor', () => ({ LiveMonitor: () => null }));
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

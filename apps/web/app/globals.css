@@ -36,6 +36,55 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 @layer components {
+  .live-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 0.78rem;
+    color: var(--warn);
+    white-space: nowrap;
+  }
+  .live-state::before {
+    content: '';
+    height: 7px;
+    width: 7px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .live-state[data-state='Live'] {
+    color: var(--good);
+  }
+  .live-state[data-state='Offline'] {
+    color: var(--bad);
+  }
+  .live-toast {
+    position: fixed;
+    z-index: 20;
+    right: 16px;
+    bottom: 20px;
+    max-width: calc(100vw - 32px);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 16px;
+    background: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 10px 38px #0003;
+  }
+  .live-toast svg {
+    color: var(--accent);
+    flex: none;
+  }
+  .live-toast span {
+    display: block;
+    margin-top: 3px;
+  }
+  .live-toast button {
+    padding: 4px 8px;
+    font-size: 1.35rem;
+  }
   h1,
   h2,
   h3,

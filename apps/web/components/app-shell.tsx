@@ -8,6 +8,7 @@ import type { CurrentUser, WorkspaceSummary } from '@relayops/shared';
 import { api } from '../lib/api';
 import { Brand, Icon } from './identity';
 import { ThemeToggle } from './theme-toggle';
+import { LiveMonitor } from './live-monitor';
 
 const navigation = [
   ['/dashboard', 'grid', 'Overview'],
@@ -161,7 +162,10 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
               Workspace /{' '}
               <span className="text-slate-200">{active?.name ?? 'Getting started'}</span>
             </span>
-            <ThemeToggle />
+            <div className="flex items-center gap-2">
+              {active && <LiveMonitor key={active.id} workspaceId={active.id} />}
+              <ThemeToggle />
+            </div>
           </header>
           <main className="content-area">
             {workspaces.isPending ? (
