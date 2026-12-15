@@ -100,6 +100,11 @@ on a full page reload. No default accounts or seeded passwords are installed.
 
 Frontend: `/`, `/register`, `/login`, `/onboarding`, `/dashboard`, `/settings`.
 The final three routes require a live session; users without workspaces enter onboarding.
+The dashboard shows workspace totals, seven UTC days of event traffic and recent deliveries.
+Use **Refresh** to fetch changes. Open `/workspaces` to switch or create workspaces and
+`/destinations` to find outgoing targets. `/deliveries` and `/failures` provide search,
+filters, sorting, pagination and expandable attempt history. The theme button remembers
+the current browser's preference. See [dashboard metrics and API](docs/phase-6-verification.md).
 Protected `/endpoints` and `/endpoints/:endpointId` provide endpoint and destination
 management. Members can view configuration; workspace owners can create and edit it.
 The interface supports copying stable ingestion URLs, replacing/removing signing secrets,
@@ -256,5 +261,5 @@ CI installs locked dependencies, starts Compose, validates/applies migrations, c
 formatting/lint/types, runs unit/component and database integration tests, builds, and
 runs HTTP smoke tests. Deployment and pushing code require explicit owner permission.
 
-Next: Phase 6, the core frontend dashboard.
+Next: Phase 7, authenticated real-time monitoring.
 Production also needs queue/event retention, storage quotas, readiness and deployment hardening.

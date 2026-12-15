@@ -8,7 +8,8 @@
 - Phase 3: implemented and verified locally. Design: [ingestion.md](ingestion.md). Results and limitations: [phase-3-verification.md](phase-3-verification.md). Phase 3 commits remain local; hosted CI has not run for them.
 - Phase 4: implemented and verified locally. Outbound delivery is opt-in. Design: [delivery.md](delivery.md). Results and limitations: [phase-4-verification.md](phase-4-verification.md).
 - Phase 5: implemented and verified locally. See [retry policy and owner actions](delivery.md#retry-policy) and [verification results](phase-5-verification.md).
-- Phases 6–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 6: implemented and verified locally. See [dashboard metrics, APIs and checks](phase-6-verification.md).
+- Phases 7–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 
@@ -324,6 +325,8 @@ Permanently failed deliveries remain available for investigation
 and authorized manual replay.
 
 ### Phase 6 — Core frontend dashboard
+
+Status: implemented locally. The dashboard reads workspace snapshots; real-time updates remain Phase 7.
 
 Build a professional, responsive B2B SaaS interface.
 
