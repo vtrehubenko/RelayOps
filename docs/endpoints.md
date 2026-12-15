@@ -2,7 +2,8 @@
 
 Phase 2 introduced configuration; Phase 3 now accepts events at `POST /ingest/:publicId`
 for active endpoints. See [ingestion.md](ingestion.md) for payloads, signatures, limits,
-and idempotency. No HTTP delivery, probe, redirect following, or worker is implemented.
+and idempotency. Phase 4 adds opt-in HTTP delivery and a separate worker; see
+[delivery.md](delivery.md). Configuration writes do not send probes or follow redirects.
 
 ## Ownership and lifecycle
 
@@ -40,10 +41,10 @@ addresses and rejects mixed public/private answers or resolution failures. It do
 make an HTTP request to the destination. URL query strings are configuration, visible to
 workspace members; do not put credentials in them.
 
-This is configuration validation, not a complete outbound transport policy. DNS can
-change after saving. Phase 4 must resolve and validate again immediately before delivery,
-pin the validated IP while preserving TLS hostname verification, deny unsafe redirects,
-and enforce connection/body/time limits and network egress controls. These requirements
+DNS can change after saving. The Phase 4 worker resolves and validates again immediately
+before delivery, pins the validated IP while preserving TLS hostname verification, rejects
+redirects, and bounds response headers and total request time. Deployment still requires
+network egress controls as defense in depth. These requirements
 follow the [OWASP SSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
 
 ## API

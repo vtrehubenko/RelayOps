@@ -9,7 +9,10 @@ without introducing microservices or a monorepo orchestrator.
 ```text
 Browser -> Next.js (3000)
 Browser -> Next.js /api proxy -> NestJS (3001) -> Prisma -> PostgreSQL
-                       -> BullMQ -> Redis (future jobs)
+Ingestion -> PostgreSQL (event + destination snapshots + outbox)
+Separate worker -> Outbox dispatcher -> BullMQ / Redis -> Delivery processor
+Delivery processor -> Validated public HTTPS destination
+Delivery processor -> PostgreSQL (attempts + state)
 Both applications -> @relayops/shared (contracts)
 ```
 
@@ -42,11 +45,14 @@ The EndpointsModule reuses those guards for owner-only configuration writes and 
 reads. A signing-secret cipher binds encrypted values to their owning endpoint. A
 destination policy rejects non-public URLs and DNS answers without sending HTTP requests.
 See [endpoint design](endpoints.md) for URL stability, encryption-key operations, and
-the required connection-time restrictions before future delivery is implemented.
+the connection-time restrictions enforced by the delivery worker.
 
-BullMQ has shared connection settings but no queues or workers. Nest's Socket.IO adapter
-and WebSocket packages are available, but no placeholder gateway or event is exposed.
-These are extension points, not functioning delivery or real-time product features.
+The delivery worker runs as a separate Nest application context from the same API package.
+Its outbox dispatcher and reconciliation loop publish ID-only BullMQ jobs. PostgreSQL
+claims and completion tokens protect state against duplicate jobs and stale workers;
+at-least-once recovery may resend an interrupted request. HTTP failures are terminal in
+Phase 4, even when classified retryable. See [delivery design](delivery.md). Nest's Socket.IO
+packages remain extension points; no real-time gateway is exposed yet.
 
 ## Infrastructure and toolchain
 
@@ -71,8 +77,9 @@ including protected-page redirects. CI does not deploy or push code.
 Phase 1 establishes authentication and tenancy; Phase 2 adds workspace-scoped endpoint
 and destination configuration. Phase 3 stores original webhook bytes and redacted metadata,
 enforces signatures/idempotency/limits, and exposes workspace-scoped event history. The
-event and outbox row are written atomically; the dispatcher and delivery worker remain
-Phase 4. See [ingestion architecture](ingestion.md). Global automatic body parsing is
+event, destination snapshots (when enabled), and outbox row are written atomically.
+Phase 4 adds the separate dispatcher/worker, bounded HTTPS transport, and workspace-scoped
+delivery/attempt history. See [ingestion architecture](ingestion.md). Global automatic body parsing is
 disabled in favor of bounded raw ingestion parsing and JSON management parsing; only
 canonical ingestion POST routes bypass CSRF. Authentication and ingestion share the
 atomic Redis limiter implementation while using separate quotas and key namespaces.

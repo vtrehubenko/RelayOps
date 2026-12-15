@@ -4,8 +4,8 @@
 
 RelayOps is a developer-oriented SaaS for webhook delivery, monitoring, and debugging.
 The current implementation provides authentication, isolated team workspaces, and
-webhook endpoint/destination configuration, durable webhook ingestion, and event history.
-Delivery, retries, and analytics are future phases; no mock metrics
+webhook endpoint/destination configuration, durable webhook ingestion, asynchronous HTTPS
+delivery, and event/attempt history. Automatic retries and analytics are future phases; no mock metrics
 are shown. See [the roadmap](docs/ROADMAP.md).
 
 ## Architecture
@@ -20,8 +20,8 @@ are shown. See [the roadmap](docs/ROADMAP.md).
 
 The browser uses same-origin `/api` requests through Next.js. The backend owns
 identity, authorization, and data access. PostgreSQL stores users, hashed sessions,
-workspaces, and memberships. Redis provides authentication rate limiting and is
-configured for future BullMQ jobs. WebSocket features are deferred.
+workspaces, events, and delivery attempts. Redis provides rate limiting and BullMQ jobs
+for a separately runnable delivery worker. WebSocket features are deferred.
 
 Read [architecture](docs/architecture.md), [authentication](docs/authentication.md),
 [endpoint configuration](docs/endpoints.md), and [project conventions](AGENTS.md) before extending the project.
@@ -62,6 +62,24 @@ Development startup automatically generates Prisma Client. `db:deploy` applies
 committed migrations without resetting data. Never use a development reset against
 a database containing valuable data.
 
+Outbound delivery is disabled by default. To enable it, set `DELIVERY_ENABLED=true` in
+`apps/api/.env`, optionally set `DELIVERY_TIMEOUT_MS=10000`, and stop any existing
+`pnpm dev` process. Build and restart the applications:
+
+```sh
+cd /mnt/d/RelayOps
+pnpm build
+pnpm dev
+```
+
+In a second WSL terminal, run `cd /mnt/d/RelayOps` and `pnpm worker`.
+
+Only newly received events snapshot active destinations. Existing events received while
+delivery was disabled will not be sent. Both API and worker must use the same database,
+Redis namespace, and enabled setting. Stop the worker with Ctrl+C; it finishes active
+requests before exiting. Rebuild and restart it after worker code changes. See
+[delivery operations and guarantees](docs/delivery.md).
+
 - Application: <http://localhost:3000>
 - Health: <http://localhost:3001/health>
 - Swagger: <http://localhost:3001/docs>
@@ -81,7 +99,7 @@ management. Members can view configuration; workspace owners can create and edit
 The interface supports copying stable ingestion URLs, replacing/removing signing secrets,
 and activating/deactivating endpoints and destinations. Active ingestion URLs accept
 public POST requests. `/events` and `/events/:eventId` show workspace-scoped event history
-and details. No outbound HTTP requests are sent.
+and details, including snapshotted destinations and delivery attempts.
 
 | Method | API path                   | Access                               |
 | ------ | -------------------------- | ------------------------------------ |
@@ -123,6 +141,14 @@ the event and its outbox record are committed, not delivered. Optional `Idempote
 deduplicates within an endpoint; conflicting reuse returns 409. Unknown/sensitive header
 values are redacted; original payloads may contain sensitive data. See [ingestion details](docs/ingestion.md).
 
+Delivery API (workspace members only):
+
+- `GET /workspaces/:workspaceId/events/:eventId/deliveries` — cursor pagination, maximum 100.
+- `GET /workspaces/:workspaceId/deliveries/:deliveryId` — status and latest 100 attempts.
+
+The event details page provides separate refresh controls for deliveries and attempts.
+Retryable failures are classified but remain failed until retry policy is implemented in Phase 5.
+
 For an active endpoint **without a signing secret**, copy its URL and send a local test:
 
 ```sh
@@ -143,6 +169,7 @@ CSRF checks. Configure a signing secret before accepting untrusted/public traffi
 | Command                                 | Purpose                                                                     |
 | --------------------------------------- | --------------------------------------------------------------------------- |
 | `pnpm dev`                              | Build shared contracts, generate Prisma, watch applications                 |
+| `pnpm worker`                           | Run the built delivery worker; requires explicit activation                 |
 | `pnpm build`                            | Generate Prisma and build in dependency order                               |
 | `pnpm lint` / `pnpm typecheck`          | ESLint / strict TypeScript                                                  |
 | `pnpm test`                             | Contract, API unit/HTTP, frontend form and flow tests                       |
@@ -157,7 +184,9 @@ CSRF checks. Configure a signing secret before accepting untrusted/public traffi
 Integration tests require local API environment settings (or injected CI variables),
 create a random PostgreSQL schema and Redis namespace, and remove only those test
 resources. Use a development/test database account with schema creation permission.
-These tests do not reset your application tables.
+These tests do not reset your application tables. Delivery tests use a controlled local
+HTTPS receiver with ephemeral certificates (OpenSSL required); no third-party destination
+receives test or application payloads.
 
 After editing shared contracts, rebuild `@relayops/shared` or restart development.
 After editing Prisma, regenerate the client and restart the API.
@@ -187,8 +216,10 @@ Secrets use authenticated AES-256-GCM encryption and are never returned by the A
 Destinations accept public HTTPS URLs on port 443 only. Private/reserved IPs, local
 hostnames, embedded credentials, and fragments are rejected; DNS is checked on save.
 Do not place credentials in URL query strings, which are visible to workspace members.
-Delivery is not implemented. Future delivery must validate DNS again at connection time,
-pin the validated IP, and prevent unsafe redirects; save-time validation alone is insufficient.
+The delivery worker revalidates DNS at connection time, pins the validated public IP,
+verifies the original TLS hostname, and never follows redirects. Only original body bytes
+and a fixed set of safe headers are forwarded. Receivers should deduplicate using the stable
+delivery ID in `Idempotency-Key`; crash recovery can resend a request (at-least-once delivery).
 
 Sessions use random opaque tokens; only hashes are persisted. Passwords use salted
 scrypt. Cookies are HttpOnly, SameSite=Lax, and Secure with a `__Host-` prefix in
@@ -212,6 +243,5 @@ CI installs locked dependencies, starts Compose, validates/applies migrations, c
 formatting/lint/types, runs unit/component and database integration tests, builds, and
 runs HTTP smoke tests. Deployment and pushing code require explicit owner permission.
 
-Next: Phase 4, outbox dispatch, asynchronous delivery, HTTP attempt history, and outbound
-transport enforcement. Define destination snapshots and a backlog cutover policy before
-enabling delivery for existing events. Production also needs event retention and storage quotas.
+Next: Phase 5, automatic retry policy, exponential backoff, dead-letter handling and replay.
+Production also needs queue/event retention, storage quotas, readiness and deployment hardening.

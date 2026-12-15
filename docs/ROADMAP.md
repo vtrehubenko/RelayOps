@@ -1,12 +1,13 @@
 # RelayOps — Master Project Context & Development Roadmap
 
-## Implementation status (2026-12-14)
+## Implementation status (2026-12-15)
 
 - Phase 0: verified. Docker/PostgreSQL/Redis run locally; the original GitHub Actions [CI run](https://github.com/vtrehubenko/RelayOps/actions/runs/48826154050) completed successfully for commit `2620932`.
 - Phase 1: implemented and verified, including database integration and browser flows. Requirements: [PHASE_1.md](PHASE_1.md). Design: [authentication.md](authentication.md). Results and remaining limitations: [phase-1-verification.md](phase-1-verification.md).
 - Phase 2: implemented and verified. Design and API: [endpoints.md](endpoints.md). Results: [phase-2-verification.md](phase-2-verification.md). Phases 1–2 were pushed through commit `03a6c6b`; [hosted CI](https://github.com/vtrehubenko/RelayOps/actions/runs/49030249885) passed.
 - Phase 3: implemented and verified locally. Design: [ingestion.md](ingestion.md). Results and limitations: [phase-3-verification.md](phase-3-verification.md). Phase 3 commits remain local; hosted CI has not run for them.
-- Phases 4–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 4: implemented and verified locally. Outbound delivery is opt-in. Design: [delivery.md](delivery.md). Results and limitations: [phase-4-verification.md](phase-4-verification.md).
+- Phases 5–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 
@@ -221,7 +222,7 @@ destination, and obtain an ingestion URL associated with the workspace.
 
 ### Phase 3 — Webhook ingestion
 
-Status: implemented and verified locally. Outbound delivery remains Phase 4.
+Status: implemented and verified locally. Phase 4 adds opt-in outbound delivery.
 
 Implement:
 
@@ -254,6 +255,8 @@ Duplicate requests are handled according to the documented
 idempotency policy.
 
 ### Phase 4 — Event delivery and background processing
+
+Status: implemented and verified locally. Automatic retries and replay remain Phase 5.
 
 Implement:
 

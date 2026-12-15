@@ -30,8 +30,9 @@ and timestamp-based schemes remain future work; no full provider integration is 
 ## Persistence and idempotency
 
 Success is HTTP 202 `{ "eventId": "uuid", "duplicate": false }` only after a committed
-PostgreSQL write. It means durably received, not delivered. The transaction creates both
-WebhookEvent (original bytes, hash, metadata) and one WebhookOutbox row. A database error
+PostgreSQL write. It means durably received, not delivered. The transaction creates
+WebhookEvent (original bytes, hash, metadata), one WebhookOutbox row, and active destination
+snapshots as Delivery rows when delivery is enabled. A database error
 returns 503 without acknowledging acceptance. Retries after an ambiguous network failure
 are safe when the sender supplies the same idempotency key.
 
@@ -49,7 +50,7 @@ Header capture uses a conservative allowlist of content metadata and event/reque
 All other values (including authorization, cookies, signatures, custom credentials, and
 the idempotency key) are stored as `[REDACTED]`. Capture is bounded to 48 header names and
 512 characters per permitted value. Query strings and client IPs are not stored. Body
-content is not redacted because signatures and future delivery require the original
+content is not redacted because signatures and delivery require the original
 bytes; it may contain sensitive data. Event readers need workspace membership. Production
 needs a retention/deletion policy, access auditing, storage encryption, and storage quotas.
 
@@ -73,14 +74,14 @@ The UI renders payloads as escaped text, never HTML, and clears history/details 
 workspace switch. `/events` supports endpoint filtering, pagination and manual refresh;
 `/events/:eventId` displays event details. There are no fake delivery metrics.
 
-## Reliable future scheduling
+## Reliable scheduling
 
-The durable outbox closes the gap between event persistence and future queue publication.
-Phase 3 deliberately has no dispatcher/worker and never marks these rows processed.
-Phase 4 must claim pending rows with database locking, publish a deterministic job ID
-derived from eventId, and mark processed only after publication succeeds. A crash between
-publication and marking can produce duplicates; handlers must be idempotent and delivery
-is at-least-once, never exactly-once. A reconciliation scan must recover pending rows.
-Phase 4 must explicitly define destination snapshots and the cutover policy for this
-phase's backlog before enabling delivery; stored events must not silently trigger old
-external requests. SSRF controls described in [endpoints.md](endpoints.md) remain required.
+Phase 4 implements the durable outbox dispatcher and separate BullMQ worker. Each job ID
+is the Delivery UUID for one snapshotted destination. Publication precedes the processed
+marker, and reconciliation recovers nonterminal database work. Delivery is at-least-once;
+receivers must deduplicate stable delivery IDs after ambiguous failures.
+
+Delivery requires explicit activation. Phase 3 backlog and events received while delivery
+was disabled remain ineligible, with no destination snapshots. Enabling delivery later
+does not send them or change duplicate ingestion results. See [delivery.md](delivery.md)
+for cutover, transport restrictions, shutdown and failure classification.
