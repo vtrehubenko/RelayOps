@@ -126,6 +126,7 @@ enum DeliveryStatus {
   FAILED
   RETRY_SCHEDULED
   DEAD_LETTERED
+  CANCELLED
 }
 
 enum DeliveryErrorCode {
@@ -148,6 +149,9 @@ model Delivery {
   url             String            @db.VarChar(2048)
   status          DeliveryStatus    @default(PENDING)
   attemptCount    Int               @default(0)
+  maxAttempts     Int               @default(5)
+  replayOffset    Int               @default(0)
+  nextAttemptAt   DateTime?
   queuedAt        DateTime?
   startedAt       DateTime?
   finishedAt      DateTime?
@@ -162,6 +166,7 @@ model Delivery {
   @@unique([workspaceId, id])
   @@index([workspaceId, eventId, createdAt, id])
   @@index([status, queuedAt, leaseUntil])
+  @@index([status, nextAttemptAt])
 }
 
 model DeliveryAttempt {
@@ -169,6 +174,7 @@ model DeliveryAttempt {
   workspaceId String             @db.Uuid
   deliveryId  String             @db.Uuid
   number      Int
+  manual      Boolean            @default(false)
   startedAt   DateTime           @default(now())
   finishedAt  DateTime?
   statusCode  Int?

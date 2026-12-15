@@ -62,6 +62,13 @@ export async function httpsReceiver() {
           response.writeHead(302, { Location: 'https://127.0.0.1/private' }).end();
           return;
         }
+        if (
+          request.url === '/recover' &&
+          received.filter((item) => item.path === '/recover').length === 1
+        ) {
+          response.writeHead(429, { 'Retry-After': '2' }).end();
+          return;
+        }
         if (request.url === '/error') {
           response.writeHead(503).end('failure');
           return;

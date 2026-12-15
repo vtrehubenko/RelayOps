@@ -31,7 +31,7 @@ export class DeliveryRuntime {
       {
         connection: redisConnection(this.config, true),
         prefix: `${this.config.getOrThrow<string>('REDIS_KEY_PREFIX')}:bull`,
-        concurrency: 1,
+        concurrency: this.config.getOrThrow<number>('DELIVERY_CONCURRENCY'),
       },
     );
     this.worker.on('error', () =>

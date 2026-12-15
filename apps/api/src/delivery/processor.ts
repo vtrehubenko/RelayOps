@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { DeliveryHttpClient, type DeliveryResult } from './http-client';
+import { outcome } from './retry-policy';
 
 @Injectable()
 export class DeliveryProcessor {
@@ -27,7 +28,6 @@ export class DeliveryProcessor {
           leaseUntil: new Date(now.getTime() + timeoutMs + 60000),
           startedAt: now,
           finishedAt: null,
-          attemptCount: { increment: 1 },
         },
       });
       if (!updated.count) return null;
@@ -55,11 +55,22 @@ export class DeliveryProcessor {
             retryable: true,
           },
         });
+      // An interrupted request consumes budget even when its outcome is unknown.
+      if (row.attemptCount - row.replayOffset >= row.maxAttempts) {
+        await tx.delivery.update({
+          where: { id },
+          data: { status: 'DEAD_LETTERED', finishedAt: now, claimToken: null, leaseUntil: null },
+        });
+        return null;
+      }
+      const number = row.attemptCount + 1;
+      await tx.delivery.update({ where: { id }, data: { attemptCount: number } });
       const attempt = await tx.deliveryAttempt.create({
         data: {
           workspaceId: row.workspaceId,
           deliveryId: id,
-          number: row.attemptCount,
+          number,
+          manual: row.replayOffset > 0 && row.attemptCount === row.replayOffset,
           startedAt: now,
         },
       });
@@ -83,8 +94,7 @@ export class DeliveryProcessor {
       const updated = await tx.delivery.updateMany({
         where: { id, status: 'PROCESSING', claimToken: token },
         data: {
-          status: result.errorCode === null ? 'SUCCEEDED' : 'FAILED',
-          finishedAt,
+          ...outcome(result, attempt.number - row.replayOffset, row.maxAttempts, finishedAt),
           leaseUntil: null,
           claimToken: null,
         },
@@ -92,7 +102,13 @@ export class DeliveryProcessor {
       if (!updated.count) return;
       await tx.deliveryAttempt.update({
         where: { id: attempt.id },
-        data: { ...result, finishedAt },
+        data: {
+          statusCode: result.statusCode,
+          durationMs: result.durationMs,
+          errorCode: result.errorCode,
+          retryable: result.retryable,
+          finishedAt,
+        },
       });
     });
   }

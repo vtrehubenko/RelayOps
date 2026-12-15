@@ -39,6 +39,7 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
   let workspaceId: string;
   let otherWorkspaceId: string;
   let cookie: string;
+  let owner: string;
   let outsider: string;
   let runtimeStopped = false;
   const raw = '{ "event": "delivery.test", "unicode": "Привет" }\n';
@@ -61,6 +62,8 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
       ...validateEnvironment(process.env),
       DELIVERY_ENABLED: true,
       DELIVERY_TIMEOUT_MS: 500,
+      DELIVERY_MAX_ATTEMPTS: 2,
+      DELIVERY_CONCURRENCY: 1,
     });
     const module = await Test.createTestingModule({ imports: [AppModule, DeliveryWorkerModule] })
       .overrideProvider(ConfigService)
@@ -83,14 +86,14 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
     otherWorkspaceId = (
       await db.workspace.create({ data: { name: 'Other delivery tests', slug: randomUUID() } })
     ).id;
-    async function identity(id: string) {
+    async function identity(id: string, role: 'MEMBER' | 'OWNER' = 'MEMBER') {
       const token = randomBytes(32).toString('hex');
       await db.user.create({
         data: {
           email: `${randomUUID()}@example.com`,
           name: 'Reader',
           passwordHash: 'unusable-test-fixture',
-          memberships: { create: { workspaceId: id, role: 'MEMBER' } },
+          memberships: { create: { workspaceId: id, role } },
           sessions: {
             create: { tokenHash: tokenHash(token), expiresAt: new Date(Date.now() + 600000) },
           },
@@ -99,7 +102,8 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
       return `relayops_session=${token}`;
     }
     cookie = await identity(workspaceId);
-    outsider = await identity(otherWorkspaceId);
+    owner = await identity(workspaceId, 'OWNER');
+    outsider = await identity(otherWorkspaceId, 'OWNER');
   });
   afterEach(async () => {
     if (!queue || !db || !workspaceId) return;
@@ -243,7 +247,7 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
       await consumer.close();
     }
   });
-  it('records HTTP and timeout failures without automatically retrying completed failures', async () => {
+  it('schedules HTTP and timeout failures and ignores duplicate jobs before the due time', async () => {
     const endpoint = await source(['/error', '/timeout']);
     const event = await receivedEvent(endpoint.publicId);
     for (const delivery of event.deliveries) {
@@ -256,7 +260,152 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
     });
     expect(attempts.map((row) => row.errorCode)).toEqual(['HTTP_ERROR', 'TIMEOUT']);
     expect(attempts.every((row) => row.retryable)).toBe(true);
-    expect(await db.delivery.count({ where: { workspaceId, status: 'FAILED' } })).toBe(2);
+    expect(await db.delivery.count({ where: { workspaceId, status: 'RETRY_SCHEDULED' } })).toBe(2);
+  });
+  it('dead-letters exhausted retries and stops immediately on permanent errors', async () => {
+    const endpoint = await source(['/error', '/redirect']);
+    const event = await receivedEvent(endpoint.publicId);
+    const id = event.deliveries[0]!.id;
+    await processor.process(id);
+    await processor.process(event.deliveries[1]!.id);
+    await db.delivery.update({ where: { id }, data: { nextAttemptAt: new Date(0) } });
+    await dispatcher.reconcile();
+    await Promise.all([processor.process(id), processor.process(id)]);
+    await processor.process(id);
+    expect(await db.delivery.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: 'DEAD_LETTERED',
+      attemptCount: 2,
+      nextAttemptAt: null,
+    });
+    expect(
+      await db.delivery.findUniqueOrThrow({ where: { id: event.deliveries[1]!.id } }),
+    ).toMatchObject({
+      status: 'FAILED',
+      attemptCount: 1,
+    });
+  });
+  it('honors Retry-After and recovers via BullMQ with the same delivery key', async () => {
+    const endpoint = await source(['/recover']);
+    const event = await receivedEvent(endpoint.publicId);
+    const id = event.deliveries[0]!.id;
+    const consumer = worker();
+    try {
+      await consumer.waitUntilReady();
+      await dispatcher.dispatchOne();
+      const current = () => db.delivery.findUniqueOrThrow({ where: { id } });
+      await until(async () => (await current()).status === 'RETRY_SCHEDULED');
+      const scheduled = await current();
+      const first = await db.deliveryAttempt.findFirstOrThrow({ where: { deliveryId: id } });
+      expect(first.statusCode).toBe(429);
+      expect(
+        scheduled.nextAttemptAt!.getTime() - first.finishedAt!.getTime(),
+      ).toBeGreaterThanOrEqual(2000);
+      await until(async () => {
+        await dispatcher.reconcile();
+        return (await current()).status === 'SUCCEEDED';
+      });
+      expect((await current()).attemptCount).toBe(2);
+      expect(
+        receiver.received.filter((item) => item.headers['idempotency-key'] === id),
+      ).toHaveLength(2);
+    } finally {
+      await consumer.close();
+    }
+  });
+  function act(
+    id: string,
+    action: 'replay' | 'cancel',
+    attemptCount: number,
+    session = owner,
+    tenant = workspaceId,
+  ) {
+    return request(app.getHttpServer())
+      .post(`/workspaces/${tenant}/deliveries/${id}/${action}`)
+      .set('Cookie', session)
+      .set('Origin', 'http://localhost:3000')
+      .set('X-RelayOps-Client', 'web')
+      .send({ attemptCount });
+  }
+  it('filters failures and authorizes one replay per observed failure without losing history', async () => {
+    const endpoint = await source(['/redirect']);
+    const event = await receivedEvent(endpoint.publicId);
+    await receivedEvent(endpoint.publicId);
+    const id = event.deliveries[0]!.id;
+    await processor.process(id);
+    const failed = () =>
+      request(app.getHttpServer())
+        .get(`/workspaces/${workspaceId}/events?failedOnly=true`)
+        .set('Cookie', cookie)
+        .expect(200);
+    expect((await failed()).body.items).toEqual([expect.objectContaining({ id: event.id })]);
+    await act(id, 'replay', 1, cookie).expect(403);
+    await act(id, 'replay', 1, outsider, otherWorkspaceId).expect(404);
+    await act(id, 'replay', 0).expect(409);
+    config.set('DELIVERY_ENABLED', false);
+    await act(id, 'replay', 1).expect(409);
+    config.set('DELIVERY_ENABLED', true);
+    const responses = await Promise.all([act(id, 'replay', 1), act(id, 'replay', 1)]);
+    expect(responses.map((r) => r.status).sort()).toEqual([204, 409]);
+    expect((await failed()).body.items).toHaveLength(0);
+    await dispatcher.reconcile();
+    expect(await queue.queue.getJob(id)).toBeDefined();
+    await processor.process(id);
+    await act(id, 'replay', 1).expect(409);
+    const attempts = await db.deliveryAttempt.findMany({
+      where: { deliveryId: id },
+      orderBy: { number: 'asc' },
+    });
+    expect(attempts.map((a) => [a.number, a.manual])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+  });
+  it('cancels waiting work despite queued jobs and refuses cancellation of active requests', async () => {
+    const endpoint = await source(['/ok', '/error', '/slow']);
+    const event = await receivedEvent(endpoint.publicId);
+    await dispatcher.dispatchOne();
+    const [pending, retry, active] = event.deliveries.map((row) => row.id);
+    await act(pending!, 'cancel', 0, cookie).expect(403);
+    await act(pending!, 'cancel', 0).expect(204);
+    await processor.process(pending!);
+    await act(pending!, 'replay', 0).expect(409);
+    await processor.process(retry!);
+    await act(retry!, 'cancel', 1).expect(204);
+    await processor.process(retry!);
+    expect(
+      await db.delivery.count({ where: { workspaceId, status: 'CANCELLED', nextAttemptAt: null } }),
+    ).toBe(2);
+    expect(await db.deliveryAttempt.count({ where: { workspaceId } })).toBe(1);
+    await db.delivery.update({ where: { id: active! }, data: { status: 'PROCESSING' } });
+    await act(active!, 'cancel', 0).expect(409);
+  });
+  it('does not exceed the budget after a crash on the last attempt', async () => {
+    const event = await receivedEvent((await source()).publicId);
+    const id = event.deliveries[0]!.id;
+    await db.delivery.update({
+      where: { id },
+      data: {
+        status: 'PROCESSING',
+        leaseUntil: new Date(0),
+        attemptCount: 1,
+        maxAttempts: 1,
+        attempts: { create: { number: 1 } },
+      },
+    });
+    const before = receiver.received.length;
+    await processor.process(id);
+    expect(receiver.received).toHaveLength(before);
+    expect(await db.delivery.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: 'DEAD_LETTERED',
+      attemptCount: 1,
+    });
+    await act(id, 'replay', 1).expect(204);
+    await processor.process(id);
+    expect(await db.delivery.findUniqueOrThrow({ where: { id } })).toMatchObject({
+      status: 'SUCCEEDED',
+      attemptCount: 2,
+    });
+    await act(id, 'replay', 2).expect(409);
   });
   it('allows only one concurrent claim for a delivery', async () => {
     const endpoint = await source(['/slow']);

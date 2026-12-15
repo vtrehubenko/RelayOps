@@ -54,6 +54,12 @@ export class EventsController {
   constructor(private readonly events: EventsService) {}
   @Get()
   @ApiQuery({ name: 'endpointId', required: false, format: 'uuid' })
+  @ApiQuery({
+    name: 'failedOnly',
+    required: false,
+    enum: ['true'],
+    description: 'Events with failed or dead-lettered deliveries',
+  })
   @ApiQuery({ name: 'cursor', required: false, format: 'uuid' })
   @ApiQuery({ name: 'limit', required: false, type: Number, description: '1–100; default 25' })
   @ApiResponse({ status: 200, type: EventPageDto })

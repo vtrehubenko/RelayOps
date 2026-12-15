@@ -9,6 +9,8 @@ const environmentSchema = z.object({
     .default('false')
     .transform((value) => value === 'true'),
   DELIVERY_TIMEOUT_MS: z.coerce.number().int().min(100).max(30000).default(10000),
+  DELIVERY_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(20).default(5),
+  DELIVERY_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(1),
   SECRETS_ENCRYPTION_KEY: z
     .string()
     .regex(/^[a-fA-F0-9]{64}$/, 'Use 64 hexadecimal characters')

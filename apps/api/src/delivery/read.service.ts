@@ -17,6 +17,9 @@ function summary(row: Delivery): DeliverySummary {
     url: row.url,
     status: row.status,
     attemptCount: row.attemptCount,
+    maxAttempts: row.maxAttempts,
+    cycleAttempts: row.attemptCount - row.replayOffset,
+    nextAttemptAt: row.nextAttemptAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     startedAt: row.startedAt?.toISOString() ?? null,
     finishedAt: row.finishedAt?.toISOString() ?? null,
@@ -71,6 +74,7 @@ export class DeliveryReadService {
       attempts: row.attempts.map((attempt) => ({
         id: attempt.id,
         number: attempt.number,
+        manual: attempt.manual,
         startedAt: attempt.startedAt.toISOString(),
         finishedAt: attempt.finishedAt?.toISOString() ?? null,
         statusCode: attempt.statusCode,

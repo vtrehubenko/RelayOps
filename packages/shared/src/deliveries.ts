@@ -8,7 +8,19 @@ export const deliveryListQuerySchema = z
   .strict();
 export type DeliveryListQuery = z.infer<typeof deliveryListQuerySchema>;
 export type DeliveryStatus =
-  'PENDING' | 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'RETRY_SCHEDULED' | 'DEAD_LETTERED';
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'RETRY_SCHEDULED'
+  | 'DEAD_LETTERED'
+  | 'CANCELLED';
+export const deliveryActionSchema = z
+  .object({
+    attemptCount: z.number().int().min(0).max(2147483647),
+  })
+  .strict();
+export type DeliveryActionInput = z.infer<typeof deliveryActionSchema>;
 export type DeliveryErrorCode =
   | 'HTTP_ERROR'
   | 'TIMEOUT'
@@ -25,6 +37,9 @@ export interface DeliverySummary {
   url: string;
   status: DeliveryStatus;
   attemptCount: number;
+  maxAttempts: number;
+  cycleAttempts: number;
+  nextAttemptAt: string | null;
   createdAt: string;
   startedAt: string | null;
   finishedAt: string | null;
@@ -32,6 +47,7 @@ export interface DeliverySummary {
 export interface DeliveryAttemptSummary {
   id: string;
   number: number;
+  manual: boolean;
   startedAt: string;
   finishedAt: string | null;
   statusCode: number | null;

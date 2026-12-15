@@ -12,10 +12,21 @@ class DeliverySummaryDto implements DeliverySummary {
   @ApiProperty() destinationName!: string;
   @ApiProperty() url!: string;
   @ApiProperty({
-    enum: ['PENDING', 'PROCESSING', 'SUCCEEDED', 'FAILED', 'RETRY_SCHEDULED', 'DEAD_LETTERED'],
+    enum: [
+      'PENDING',
+      'PROCESSING',
+      'SUCCEEDED',
+      'FAILED',
+      'RETRY_SCHEDULED',
+      'DEAD_LETTERED',
+      'CANCELLED',
+    ],
   })
   status!: DeliveryStatus;
   @ApiProperty() attemptCount!: number;
+  @ApiProperty() maxAttempts!: number;
+  @ApiProperty() cycleAttempts!: number;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) nextAttemptAt!: string | null;
   @ApiProperty({ format: 'date-time' }) createdAt!: string;
   @ApiProperty({ type: String, nullable: true }) startedAt!: string | null;
   @ApiProperty({ type: String, nullable: true }) finishedAt!: string | null;
@@ -23,6 +34,7 @@ class DeliverySummaryDto implements DeliverySummary {
 class AttemptDto implements DeliveryAttemptSummary {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty() number!: number;
+  @ApiProperty() manual!: boolean;
   @ApiProperty() startedAt!: string;
   @ApiProperty({ type: String, nullable: true }) finishedAt!: string | null;
   @ApiProperty({ type: Number, nullable: true }) statusCode!: number | null;

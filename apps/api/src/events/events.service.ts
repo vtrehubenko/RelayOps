@@ -34,6 +34,8 @@ export class EventsService {
   constructor(private readonly db: PrismaService) {}
   async list(workspaceId: string, input: EventListQuery): Promise<EventPage> {
     const where: Prisma.WebhookEventWhereInput = { workspaceId, endpointId: input.endpointId };
+    if (input.failedOnly)
+      where.deliveries = { some: { status: { in: ['FAILED', 'DEAD_LETTERED'] } } };
     if (
       input.endpointId &&
       !(await this.db.webhookEndpoint.findFirst({

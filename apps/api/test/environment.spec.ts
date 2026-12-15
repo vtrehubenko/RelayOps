@@ -17,6 +17,10 @@ describe('environment validation', () => {
     { DELIVERY_ENABLED: 'yes' },
     { DELIVERY_TIMEOUT_MS: 99 },
     { DELIVERY_TIMEOUT_MS: 30001 },
+    { DELIVERY_MAX_ATTEMPTS: 0 },
+    { DELIVERY_MAX_ATTEMPTS: 21 },
+    { DELIVERY_CONCURRENCY: 1.5 },
+    { DELIVERY_CONCURRENCY: 33 },
     { WEBHOOK_INGESTION_ORIGIN: 'https://example.com/ingest' },
     {
       NODE_ENV: 'production',

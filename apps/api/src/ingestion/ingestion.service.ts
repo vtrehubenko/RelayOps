@@ -73,6 +73,7 @@ export class IngestionService {
             deliveries: {
               create: targets.map((target) => ({
                 destinationId: target.id,
+                maxAttempts: this.config.getOrThrow<number>('DELIVERY_MAX_ATTEMPTS'),
                 destinationName: target.name,
                 url: target.url,
               })),

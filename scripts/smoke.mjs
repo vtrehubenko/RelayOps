@@ -60,6 +60,8 @@ try {
   assert.ok(spec.paths['/workspaces/{workspaceId}/events'].get);
   assert.ok(spec.paths['/workspaces/{workspaceId}/events/{eventId}/deliveries'].get);
   assert.ok(spec.paths['/workspaces/{workspaceId}/deliveries/{deliveryId}'].get);
+  assert.ok(spec.paths['/workspaces/{workspaceId}/deliveries/{deliveryId}/replay'].post);
+  assert.ok(spec.paths['/workspaces/{workspaceId}/deliveries/{deliveryId}/cancel'].post);
   const protectedDelivery = await fetch(
     'http://127.0.0.1:3101/workspaces/00000000-0000-4000-8000-000000000001/deliveries/00000000-0000-4000-8000-000000000002',
   );

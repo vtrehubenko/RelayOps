@@ -46,6 +46,12 @@ export class DeliveryDispatcher {
     return true;
   }
   async reconcile(): Promise<void> {
+    // The durable schedule survives worker restarts and Redis loss. Only due work
+    // becomes claimable, even if an old BullMQ job is redelivered early.
+    await this.db.delivery.updateMany({
+      where: { status: 'RETRY_SCHEDULED', nextAttemptAt: { lte: new Date() } },
+      data: { status: 'PENDING', nextAttemptAt: null, queuedAt: null },
+    });
     const rows = await this.db.delivery.findMany({
       where: {
         OR: [

@@ -4,12 +4,14 @@ import { checkServerIdentity } from 'node:tls';
 import { isIP } from 'node:net';
 import type { DeliveryErrorCode } from '@relayops/shared';
 import { DestinationPolicy, DestinationPolicyError } from '../endpoints/destination-policy';
+import { retryAfterMs } from './retry-policy';
 
 export interface DeliveryResult {
   statusCode: number | null;
   durationMs: number;
   errorCode: DeliveryErrorCode | null;
   retryable: boolean;
+  retryAfterMs?: number;
 }
 export function classifyStatus(status: number): Pick<DeliveryResult, 'errorCode' | 'retryable'> {
   return status >= 200 && status < 300
@@ -41,8 +43,8 @@ export class DeliveryHttpClient {
     try {
       const { url, address } = await Promise.race([this.policy.resolve(input.url), aborted]);
       const hostname = url.hostname.replace(/^\[|\]$/g, '');
-      const statusCode = await Promise.race([
-        new Promise<number>((resolve, reject) => {
+      return await Promise.race([
+        new Promise<DeliveryResult>((resolve, reject) => {
           const request = https.request(
             {
               protocol: 'https:',
@@ -68,7 +70,16 @@ export class DeliveryHttpClient {
               },
             },
             (response) => {
-              resolve(response.statusCode ?? 502);
+              const statusCode = response.statusCode ?? 502;
+              const classification = classifyStatus(statusCode);
+              resolve({
+                statusCode,
+                durationMs: duration(),
+                ...classification,
+                retryAfterMs: classification.retryable
+                  ? retryAfterMs(response.headers['retry-after'], Date.now())
+                  : 0,
+              });
               response.destroy();
               request.destroy();
             },
@@ -78,7 +89,6 @@ export class DeliveryHttpClient {
         }),
         aborted,
       ]);
-      return { statusCode, durationMs: duration(), ...classifyStatus(statusCode) };
     } catch (error) {
       if (abort.signal.aborted || error instanceof RequestTimeout)
         return { statusCode: null, durationMs: duration(), errorCode: 'TIMEOUT', retryable: true };
