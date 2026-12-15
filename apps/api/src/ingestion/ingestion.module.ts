@@ -1,3 +1,4 @@
+import { LiveBusModule } from '../live/live-bus';
 import { Module } from '@nestjs/common';
 import { DatabaseModule } from '../database/database.module';
 import { AuthModule } from '../auth/auth.module';
@@ -13,7 +14,7 @@ import { DeliveryReadService } from '../delivery/read.service';
 import { DeliveryActionsController } from '../delivery/actions.controller';
 
 @Module({
-  imports: [DatabaseModule, AuthModule, WorkspacesModule, RateLimitModule],
+  imports: [LiveBusModule, DatabaseModule, AuthModule, WorkspacesModule, RateLimitModule],
   controllers: [
     IngestionController,
     EventsController,

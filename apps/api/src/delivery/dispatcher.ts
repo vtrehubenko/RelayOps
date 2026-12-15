@@ -1,3 +1,4 @@
+import { LiveBus } from '../live/live-bus';
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
@@ -6,6 +7,7 @@ import { DeliveryQueue } from './queue';
 @Injectable()
 export class DeliveryDispatcher {
   constructor(
+    private readonly live: LiveBus,
     private readonly db: PrismaService,
     private readonly queue: DeliveryQueue,
   ) {}
@@ -48,10 +50,13 @@ export class DeliveryDispatcher {
   async reconcile(): Promise<void> {
     // The durable schedule survives worker restarts and Redis loss. Only due work
     // becomes claimable, even if an old BullMQ job is redelivered early.
-    await this.db.delivery.updateMany({
+    const promoted = await this.db.delivery.updateManyAndReturn({
+      select: { workspaceId: true },
       where: { status: 'RETRY_SCHEDULED', nextAttemptAt: { lte: new Date() } },
       data: { status: 'PENDING', nextAttemptAt: null, queuedAt: null },
     });
+    for (const id of new Set(promoted.map((row) => row.workspaceId)))
+      this.live.publish(id, 'delivery');
     const rows = await this.db.delivery.findMany({
       where: {
         OR: [

@@ -1,3 +1,4 @@
+import { LiveBus } from '../live/live-bus';
 import {
   BadRequestException,
   ConflictException,
@@ -16,6 +17,7 @@ import { captureHeaders, inspectBody, verifySignature } from './payload';
 @Injectable()
 export class IngestionService {
   constructor(
+    private readonly live: LiveBus,
     private readonly db: PrismaService,
     private readonly config: ConfigService,
   ) {}
@@ -82,6 +84,7 @@ export class IngestionService {
           select: { id: true },
         });
       });
+      this.live.publish(endpoint.workspaceId, 'event', event.id);
       return { eventId: event.id, duplicate: false };
     } catch (error) {
       if (

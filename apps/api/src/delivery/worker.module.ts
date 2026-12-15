@@ -1,3 +1,4 @@
+import { LiveBusModule } from '../live/live-bus';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { validateEnvironment } from '../config/environment';
@@ -11,6 +12,7 @@ import { DeliveryRuntime } from './runtime';
 
 @Module({
   imports: [
+    LiveBusModule,
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
     DatabaseModule,
   ],

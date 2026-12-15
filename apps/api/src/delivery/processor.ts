@@ -1,3 +1,4 @@
+import { LiveBus } from '../live/live-bus';
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'node:crypto';
@@ -8,6 +9,7 @@ import { outcome } from './retry-policy';
 @Injectable()
 export class DeliveryProcessor {
   constructor(
+    private readonly live: LiveBus,
     private readonly db: PrismaService,
     private readonly config: ConfigService,
     private readonly http: DeliveryHttpClient,
@@ -61,7 +63,7 @@ export class DeliveryProcessor {
           where: { id },
           data: { status: 'DEAD_LETTERED', finishedAt: now, claimToken: null, leaseUntil: null },
         });
-        return null;
+        return { row, attempt: null };
       }
       const number = row.attemptCount + 1;
       await tx.delivery.update({ where: { id }, data: { attemptCount: number } });
@@ -78,6 +80,8 @@ export class DeliveryProcessor {
     });
     if (!claimed) return;
     const { row, attempt } = claimed;
+    this.live.publish(row.workspaceId, 'delivery');
+    if (!attempt) return;
     const result: DeliveryResult =
       !row.destination.isActive || !row.event.endpoint.isActive
         ? { statusCode: null, durationMs: 0, errorCode: 'INACTIVE_TARGET', retryable: false }
@@ -89,7 +93,7 @@ export class DeliveryProcessor {
             deliveryId: row.id,
             timeoutMs,
           });
-    await this.db.$transaction(async (tx) => {
+    const finished = await this.db.$transaction(async (tx) => {
       const finishedAt = new Date();
       const updated = await tx.delivery.updateMany({
         where: { id, status: 'PROCESSING', claimToken: token },
@@ -100,7 +104,7 @@ export class DeliveryProcessor {
         },
       });
       if (!updated.count) return;
-      await tx.deliveryAttempt.update({
+      return tx.deliveryAttempt.update({
         where: { id: attempt.id },
         data: {
           statusCode: result.statusCode,
@@ -111,5 +115,6 @@ export class DeliveryProcessor {
         },
       });
     });
+    if (finished) this.live.publish(row.workspaceId, 'delivery');
   }
 }

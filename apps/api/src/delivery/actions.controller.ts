@@ -1,3 +1,4 @@
+import { LiveBus } from '../live/live-bus';
 import {
   Body,
   ConflictException,
@@ -48,6 +49,7 @@ const expected = ApiBody({
 @OwnerOnly()
 export class DeliveryActionsController {
   constructor(
+    private readonly live: LiveBus,
     private readonly db: PrismaService,
     private readonly config: ConfigService,
   ) {}
@@ -83,6 +85,7 @@ export class DeliveryActionsController {
       },
     });
     if (!updated.count) await this.reject(workspaceId, id);
+    this.live.publish(workspaceId, 'delivery');
   }
 
   @Post('cancel')
@@ -104,6 +107,7 @@ export class DeliveryActionsController {
       data: { status: 'CANCELLED', finishedAt: new Date(), nextAttemptAt: null, queuedAt: null },
     });
     if (!updated.count) await this.reject(workspaceId, id);
+    this.live.publish(workspaceId, 'delivery');
   }
 
   private async reject(workspaceId: string, id: string): Promise<never> {

@@ -1,3 +1,5 @@
+import { LiveGateway } from './live/live-gateway';
+import { LiveBusModule } from './live/live-bus';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { BullModule } from '@nestjs/bullmq';
@@ -10,7 +12,9 @@ import { EndpointsModule } from './endpoints/endpoints.module';
 import { IngestionModule } from './ingestion/ingestion.module';
 
 @Module({
+  providers: [LiveGateway],
   imports: [
+    LiveBusModule,
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),
     BullModule.forRootAsync({
       inject: [ConfigService],

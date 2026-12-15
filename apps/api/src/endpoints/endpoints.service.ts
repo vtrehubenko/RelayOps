@@ -1,3 +1,4 @@
+import { LiveBus } from '../live/live-bus';
 import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -17,6 +18,7 @@ import { encryptSecret } from './secret-cipher';
 @Injectable()
 export class EndpointsService {
   constructor(
+    private readonly live: LiveBus,
     private readonly db: PrismaService,
     private readonly config: ConfigService,
     private readonly policy: DestinationPolicy,
@@ -62,6 +64,7 @@ export class EndpointsService {
         signingSecretCiphertext: this.secret(input.signingSecret, workspaceId, id),
       },
     });
+    this.live.publish(workspaceId, 'configuration');
     return this.publicEndpoint(row);
   }
   async list(workspaceId: string) {
@@ -86,16 +89,17 @@ export class EndpointsService {
         signingSecretCiphertext: this.secret(input.signingSecret, workspaceId, id),
       },
     });
+    this.live.publish(workspaceId, 'configuration');
     return this.publicEndpoint(row);
   }
   async createDestination(workspaceId: string, endpointId: string, input: DestinationCreateInput) {
     await this.details(workspaceId, endpointId);
     const url = await this.policy.validate(input.url);
-    return this.publicDestination(
-      await this.db.destination.create({
-        data: { workspaceId, endpointId, name: input.name, url },
-      }),
-    );
+    const row = await this.db.destination.create({
+      data: { workspaceId, endpointId, name: input.name, url },
+    });
+    this.live.publish(workspaceId, 'configuration');
+    return this.publicDestination(row);
   }
   async listDestinations(workspaceId: string, endpointId?: string) {
     if (endpointId) await this.details(workspaceId, endpointId);
@@ -123,6 +127,7 @@ export class EndpointsService {
       where: { id, workspaceId, endpointId },
       data: { name: input.name, isActive: input.isActive, url },
     });
+    this.live.publish(workspaceId, 'configuration');
     return this.publicDestination(row);
   }
 }

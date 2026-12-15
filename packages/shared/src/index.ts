@@ -2,6 +2,7 @@ export * from './auth';
 export * from './endpoints';
 export * from './events';
 export * from './deliveries';
+export * from './live';
 
 export interface DashboardSummary {
   receivedEvents: number;

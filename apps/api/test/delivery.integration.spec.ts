@@ -4,6 +4,10 @@ import type { INestApplication } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test } from '@nestjs/testing';
 import { Worker } from 'bullmq';
+import { WebSocket } from 'ws';
+import { once } from 'node:events';
+import { liveMessageSchema } from '@relayops/shared';
+import { LiveBus } from '../src/live/live-bus';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { DeliveryWorkerModule } from '../src/delivery/worker.module';
@@ -42,6 +46,7 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
   let owner: string;
   let outsider: string;
   let runtimeStopped = false;
+  let liveUrl: string;
   const raw = '{ "event": "delivery.test", "unicode": "Привет" }\n';
   const policy = new DestinationPolicy({ addresses: async () => [] });
   beforeAll(async () => {
@@ -73,7 +78,8 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
       .compile();
     app = module.createNestApplication({ bodyParser: false });
     configureApp(app, 'http://localhost:3000');
-    await app.init();
+    await app.listen(0, '127.0.0.1');
+    liveUrl = (await app.getUrl()).replace(/^http/, 'ws') + '/live/';
     db = app.get(PrismaService);
     queue = app.get(DeliveryQueue);
     dispatcher = app.get(DeliveryDispatcher);
@@ -162,6 +168,79 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
     return config.getOrThrow<string>('REDIS_KEY_PREFIX');
   }
 
+  function subscribe(id: string, session: string, origin = 'http://localhost:3000') {
+    const socket = new WebSocket(liveUrl + id, {
+      origin,
+      headers: { Cookie: session },
+      handshakeTimeout: 3000,
+    });
+    const hints: unknown[] = [];
+    socket.on('message', (raw) => hints.push(liveMessageSchema.parse(JSON.parse(raw.toString()))));
+    return { socket, hints };
+  }
+  it('rejects invalid origin, missing session and cross-workspace subscriptions before upgrade', async () => {
+    for (const [session, origin, code] of [
+      [cookie, 'https://other.example', 403],
+      ['', 'http://localhost:3000', 401],
+      [outsider, 'http://localhost:3000', 403],
+    ] as const) {
+      const { socket } = subscribe(workspaceId, session, origin);
+      await expect(once(socket, 'open')).rejects.toThrow(String(code));
+    }
+  });
+  it('streams only committed workspace changes and isolates other subscribers', async () => {
+    const a = subscribe(workspaceId, cookie);
+    const b = subscribe(otherWorkspaceId, outsider);
+    try {
+      await until(async () => a.hints.length === 1 && b.hints.length === 1);
+      const endpoint = await source();
+      const key = randomUUID();
+      const created = await ingest(endpoint.publicId, key).expect(202);
+      await until(async () => a.hints.length >= 2);
+      await ingest(endpoint.publicId, key).expect(202);
+      const delivery = await db.delivery.findFirstOrThrow({
+        where: { eventId: created.body.eventId as string },
+      });
+      await processor.process(delivery.id);
+      await until(async () => a.hints.length >= 3);
+      expect(a.hints.slice(0, 3)).toEqual([
+        { workspaceId, type: 'ready' },
+        { workspaceId, type: 'event', eventId: created.body.eventId },
+        { workspaceId, type: 'delivery' },
+      ]);
+      expect(b.hints).toEqual([{ workspaceId: otherWorkspaceId, type: 'ready' }]);
+    } finally {
+      a.socket.terminate();
+      b.socket.terminate();
+    }
+  });
+  it.each(['membership', 'session'])('blocks the next update after %s revocation', async (kind) => {
+    const token = randomBytes(32).toString('hex');
+    const user = await db.user.create({
+      data: {
+        email: randomUUID() + '@example.com',
+        name: 'Temporary reader',
+        passwordHash: 'unusable-test-fixture',
+        memberships: { create: { workspaceId } },
+        sessions: {
+          create: { tokenHash: tokenHash(token), expiresAt: new Date(Date.now() + 60000) },
+        },
+      },
+    });
+    const { socket, hints } = subscribe(workspaceId, 'relayops_session=' + token);
+    try {
+      await until(async () => hints.length === 1);
+      if (kind === 'membership')
+        await db.workspaceMember.deleteMany({ where: { workspaceId, userId: user.id } });
+      else await db.session.deleteMany({ where: { userId: user.id } });
+      const close = once(socket, 'close');
+      app.get(LiveBus).publish(workspaceId, 'delivery');
+      expect((await close)[0]).toBe(4003);
+      expect(hints).toEqual([{ workspaceId, type: 'ready' }]);
+    } finally {
+      socket.terminate();
+    }
+  });
   it('does not send disabled/legacy events even after delivery is enabled later', async () => {
     config.set('DELIVERY_ENABLED', false);
     const endpoint = await source();
