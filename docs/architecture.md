@@ -63,6 +63,15 @@ The gateway checks the origin, session and workspace membership on connection an
 revalidates access before each batch. TanStack Query fetches authorized HTTP snapshots
 on changes, reconnects and periodic syncs. See [Phase 7](phase-7-verification.md).
 
+## Workspace analytics
+
+The API computes [report metrics](phase-8-verification.md) in a repeatable-read
+PostgreSQL transaction. Indexed ranges bound event and completion dates. Grouping
+sets combine daily and endpoint totals in one delivery scan. One set of filtered
+HTTP responses supplies percentiles and the ten most frequent error codes.
+The browser caches reports by workspace and filters. Periodic sync and reconnects
+refresh active reports without running percentile queries on every delivery.
+
 ## Infrastructure and toolchain
 
 Compose provides PostgreSQL 17 and Redis 7.4 with named volumes, restart policies,

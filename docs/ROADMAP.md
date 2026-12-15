@@ -10,7 +10,8 @@
 - Phase 5: implemented and verified locally. See [retry policy and owner actions](delivery.md#retry-policy) and [verification results](phase-5-verification.md).
 - Phase 6: implemented and verified locally. See [dashboard metrics, APIs and checks](phase-6-verification.md). Phases 3–6 were pushed through commit `486c441`.
 - Phase 7: implemented locally. See [live monitoring and verification](phase-7-verification.md).
-- Phases 8–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 8: implemented locally. See [analytics, report definitions and verification](phase-8-verification.md).
+- Phases 9–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 
@@ -400,6 +401,8 @@ visible in the interface without requiring a manual page refresh.
 Users only receive updates belonging to authorized workspaces.
 
 ### Phase 8 — Analytics and reporting
+
+Status: implemented locally. See [verification and limitations](phase-8-verification.md).
 
 Implement:
 

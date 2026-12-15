@@ -5,7 +5,8 @@
 RelayOps is a developer-oriented SaaS for webhook delivery, monitoring, and debugging.
 The current implementation provides authentication, isolated team workspaces, and
 webhook endpoint/destination configuration, durable webhook ingestion, asynchronous HTTPS
-delivery, automatic retries, manual replay, event/attempt history and real-time monitoring.
+delivery, automatic retries, manual replay, event/attempt history, real-time monitoring
+and workspace analytics.
 See [the roadmap](docs/ROADMAP.md).
 
 ## Architecture
@@ -96,6 +97,15 @@ Register, create a workspace, open the dashboard, create or switch workspaces, a
 edit settings as an owner. Sign out from the user profile dropdown. Login restores
 access to existing workspaces. Workspace selection resets to the first membership
 on a full page reload. No default accounts or seeded passwords are installed.
+
+## Analytics
+
+Open `/analytics` to compare daily event volume and delivery success, identify failing
+endpoints, and inspect HTTP error codes and response times. Pick a recent period or
+enter up to 366 inclusive UTC days. Choose an endpoint and select **Apply filters**.
+Select a day on the chart with the pointer or arrow keys. **Download CSV** exports
+the daily counts and success rates for the current report.
+See [metric definitions, API and verification](docs/phase-8-verification.md).
 
 ## Routes and API
 
@@ -269,5 +279,5 @@ For live updates, open the exact origin configured in `WEB_ORIGIN` (normally
 `http://localhost:3000`). Allow WebSocket upgrades on `/api/live/:workspaceId` when
 using a reverse proxy. See [live monitoring and local checks](docs/phase-7-verification.md).
 
-Next: Phase 8, analytics and reporting.
+Next: Phase 9, integrations and notifications.
 Production also needs queue/event retention, storage quotas, readiness and deployment hardening.
