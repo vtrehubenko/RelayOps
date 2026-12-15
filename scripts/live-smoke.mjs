@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
+import { URLSearchParams } from 'node:url';
 
 // Exercise the built Next rewrite, not just a direct connection to Nest.
 export async function checkLive(db, env) {
@@ -109,8 +110,26 @@ export async function checkLive(db, env) {
     const dashboard = await fetch(origin + '/api/workspaces/' + workspace.id + '/dashboard', {
       headers,
     });
-    assert.equal((await dashboard.json()).receivedEvents, 1);
-    console.log('Authenticated WebSocket, ingestion and dashboard refresh passed through Next.js.');
+    const snapshot = await dashboard.json();
+    assert.equal(snapshot.receivedEvents, 1);
+    const day = snapshot.traffic.find((row) => row.count === 1).day;
+    const filters = new URLSearchParams({ from: day, to: day, endpointId: endpoint.id });
+    const analytics = await fetch(
+      origin + '/api/workspaces/' + workspace.id + '/analytics?' + filters,
+      {
+        headers,
+        signal: AbortSignal.timeout(10000),
+      },
+    );
+    assert.equal(analytics.status, 200);
+    const report = await analytics.json();
+    assert.deepEqual(report.days, [
+      { day, events: 1, successful: 0, failed: 0, successRate: null },
+    ]);
+    assert.equal(report.latency.samples, 0);
+    console.log(
+      'Authenticated WebSocket, ingestion, dashboard and analytics passed through Next.js.',
+    );
   } finally {
     socket?.terminate();
     for (const child of processes) child.kill();
