@@ -144,7 +144,7 @@ function DeliveryList({ workspaceId, eventId, owner }: HistoryProps) {
   );
 }
 
-function DeliveryAction({
+export function DeliveryAction({
   workspaceId,
   delivery,
 }: {
@@ -167,6 +167,8 @@ function DeliveryAction({
         client.invalidateQueries({ queryKey: ['deliveries', workspaceId, delivery.eventId] }),
         client.invalidateQueries({ queryKey: ['delivery', workspaceId, delivery.id] }),
         client.invalidateQueries({ queryKey: ['events', workspaceId] }),
+        client.invalidateQueries({ queryKey: ['dashboard', workspaceId] }),
+        client.invalidateQueries({ queryKey: ['activity', workspaceId] }),
       ]);
     },
   });
@@ -216,7 +218,13 @@ function DeliveryAction({
   );
 }
 
-function AttemptHistory({ workspaceId, deliveryId }: { workspaceId: string; deliveryId: string }) {
+export function AttemptHistory({
+  workspaceId,
+  deliveryId,
+}: {
+  workspaceId: string;
+  deliveryId: string;
+}) {
   const query = useQuery({
     queryKey: ['delivery', workspaceId, deliveryId],
     queryFn: () => api<DeliveryDetails>(`/workspaces/${workspaceId}/deliveries/${deliveryId}`),

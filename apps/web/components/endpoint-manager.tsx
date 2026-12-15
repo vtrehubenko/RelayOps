@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -27,6 +27,7 @@ export function EndpointList() {
   );
 }
 function WorkspaceEndpoints({ workspaceId, owner }: { workspaceId: string; owner: boolean }) {
+  const [search, setSearch] = useState('');
   const router = useRouter();
   const query = useQuery({
     queryKey: ['endpoints', workspaceId],
@@ -40,7 +41,15 @@ function WorkspaceEndpoints({ workspaceId, owner }: { workspaceId: string; owner
       <p className="muted mt-3">
         Give each integration a stable address and configure where its events will go.
       </p>
-      <ConfigurationNotice />
+      <label className="mt-6">
+        Search endpoints
+        <input
+          type="search"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Name or ingestion URL"
+        />
+      </label>
       {query.isPending ? (
         <p role="status" className="mt-8 muted">
           Loading endpoints…
@@ -63,22 +72,25 @@ function WorkspaceEndpoints({ workspaceId, owner }: { workspaceId: string; owner
         </section>
       ) : (
         <div className="mt-8 grid gap-4">
-          {query.data.map((endpoint) => (
-            <Link
-              key={endpoint.id}
-              href={`/endpoints/${endpoint.id}`}
-              className="panel block hover:border-indigo-400/50"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2>{endpoint.name}</h2>
-                <span className="badge">
-                  {endpoint.isActive ? 'ACTIVE CONFIGURATION' : 'INACTIVE'}
-                </span>
-              </div>
-              <p className="mt-3 break-all font-mono text-xs muted">{endpoint.ingestionUrl}</p>
-              <p className="mt-3 text-xs text-indigo-300">Manage endpoint and destinations →</p>
-            </Link>
-          ))}
+          {!query.data.some((e) => matches(e, search)) && <p>No matching endpoints.</p>}
+          {query.data
+            .filter((e) => matches(e, search))
+            .map((endpoint) => (
+              <Link
+                key={endpoint.id}
+                href={`/endpoints/${endpoint.id}`}
+                className="panel block hover:border-indigo-400/50"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2>{endpoint.name}</h2>
+                  <span className="badge">
+                    {endpoint.isActive ? 'ACTIVE CONFIGURATION' : 'INACTIVE'}
+                  </span>
+                </div>
+                <p className="mt-3 break-all font-mono text-xs muted">{endpoint.ingestionUrl}</p>
+                <p className="mt-3 text-xs text-indigo-300">Manage endpoint and destinations →</p>
+              </Link>
+            ))}
         </div>
       )}
       {owner && (
@@ -94,6 +106,9 @@ function WorkspaceEndpoints({ workspaceId, owner }: { workspaceId: string; owner
   );
 }
 
+function matches(e: EndpointSummary, term: string) {
+  return (e.name + ' ' + e.ingestionUrl).toLowerCase().includes(term.trim().toLowerCase());
+}
 export function EndpointDetails({ endpointId }: { endpointId: string }) {
   const { active } = useWorkspace();
   if (!active) return <p role="status">Opening workspace setup…</p>;
@@ -236,7 +251,7 @@ function Destinations({
     <section className="mt-10">
       <h2>Destinations</h2>
       <p className="mt-3 muted text-sm">
-        Outgoing targets for this source. No events are delivered yet.
+        New events use the active targets below when forwarding is enabled.
       </p>
       {query.isPending ? (
         <p role="status" className="mt-5">
@@ -272,6 +287,10 @@ function DestinationCard({
   destination: DestinationSummary;
   owner: boolean;
 }) {
+  useEffect(() => {
+    const id = 'target-' + destination.id;
+    if (window.location.hash === '#' + id) document.getElementById(id)?.scrollIntoView();
+  }, [destination.id]);
   const client = useQueryClient();
   const mutation = useMutation({
     mutationFn: () =>
@@ -285,7 +304,7 @@ function DestinationCard({
       }),
   });
   return (
-    <article className="panel mt-5">
+    <article className="panel mt-5" id={'target-' + destination.id}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h3 className="font-semibold">{destination.name}</h3>
         <span className="badge">{destination.isActive ? 'ACTIVE CONFIGURATION' : 'INACTIVE'}</span>

@@ -6,6 +6,19 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { CurrentUser, WorkspaceSummary } from '@relayops/shared';
 import { api } from '../lib/api';
+import { Brand, Icon } from './identity';
+import { ThemeToggle } from './theme-toggle';
+
+const navigation = [
+  ['/dashboard', 'grid', 'Overview'],
+  ['/endpoints', 'route', 'Endpoints'],
+  ['/destinations', 'send', 'Destinations'],
+  ['/events', 'inbox', 'Events'],
+  ['/deliveries', 'pulse', 'Deliveries'],
+  ['/failures', 'alert', 'Failed deliveries'],
+  ['/workspaces', 'layers', 'Workspaces'],
+  ['/settings', 'settings', 'Settings'],
+] as const;
 
 interface WorkspaceContextValue {
   user: CurrentUser;
@@ -25,6 +38,7 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
   const path = usePathname();
   const client = useQueryClient();
   const [selectedId, select] = useState<string>();
+  const [open, setOpen] = useState(false);
   const workspaces = useQuery({
     queryKey: ['workspaces'],
     queryFn: () => api<WorkspaceSummary[]>('/workspaces'),
@@ -62,78 +76,84 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
   return (
     <WorkspaceContext.Provider value={{ user, active, workspaces: workspaces.data ?? [], select }}>
       <div className="app-layout">
-        <aside className="sidebar">
-          <Link href="/dashboard" className="brand">
-            ↗ RelayOps
-          </Link>
-          <div className="mt-10">
-            <label className="eyebrow" htmlFor="workspace-select">
-              WORKSPACE
-            </label>
-            <select
-              id="workspace-select"
-              className="mt-3"
-              value={active?.id ?? ''}
-              onChange={(event) => {
-                select(event.target.value);
-                if (path.startsWith('/endpoints/')) router.replace('/endpoints');
-                if (path.startsWith('/events/')) router.replace('/events');
-              }}
-              disabled={!workspaces.data?.length}
-            >
-              <option value="" disabled>
-                Select a workspace
-              </option>
-              {workspaces.data?.map((workspace) => (
-                <option key={workspace.id} value={workspace.id}>
-                  {workspace.name}
-                </option>
-              ))}
-            </select>
-            <Link className="mt-3 block text-xs text-indigo-300" href="/onboarding">
-              + Create workspace
-            </Link>
-          </div>
-          <nav className="nav-stack" aria-label="Main navigation">
-            <Link aria-current={path === '/dashboard' ? 'page' : undefined} href="/dashboard">
-              ◫ <span>Overview</span>
-            </Link>
-            <Link aria-current={path === '/settings' ? 'page' : undefined} href="/settings">
-              ⚙ <span>Settings</span>
-            </Link>
-            <Link
-              aria-current={path.startsWith('/endpoints') ? 'page' : undefined}
-              href="/endpoints"
-            >
-              ↗ <span>Endpoints</span>
-            </Link>
-            <Link aria-current={path.startsWith('/events') ? 'page' : undefined} href="/events">
-              ≋ <span>Events</span>
-            </Link>
-          </nav>
-          <details className="profile">
-            <summary>
-              <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>
-              <span>
-                {user.name}
-                <small className="block muted">Personal account</small>
-              </span>
-              <span aria-hidden="true">⌄</span>
-            </summary>
-            <p className="my-3 break-all text-xs muted">{user.email}</p>
+        <aside className="sidebar" data-open={open}>
+          <div className="flex items-center justify-between">
+            <Brand href="/dashboard" />
             <button
-              className="button secondary w-full"
-              onClick={() => logout.mutate()}
-              disabled={logout.isPending}
+              type="button"
+              className="menu-toggle"
+              aria-label="Toggle navigation"
+              aria-expanded={open}
+              aria-controls="app-navigation"
+              onClick={() => setOpen(!open)}
             >
-              Sign out
+              <Icon name="menu" />
             </button>
-            {logout.isError && (
-              <p role="alert" className="field-error">
-                {logout.error.message}
-              </p>
-            )}
-          </details>
+          </div>
+          <div className="sidebar-body" id="app-navigation">
+            <div className="mt-7">
+              <label className="eyebrow" htmlFor="workspace-select">
+                WORKSPACE
+              </label>
+              <select
+                id="workspace-select"
+                className="mt-3"
+                value={active?.id ?? ''}
+                onChange={(event) => {
+                  select(event.target.value);
+                  setOpen(false);
+                  if (path.startsWith('/endpoints/')) router.replace('/endpoints');
+                  if (path.startsWith('/events/')) router.replace('/events');
+                }}
+                disabled={!workspaces.data?.length}
+              >
+                <option value="" disabled>
+                  Select a workspace
+                </option>
+                {workspaces.data?.map((workspace) => (
+                  <option key={workspace.id} value={workspace.id}>
+                    {workspace.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <nav className="nav-stack" aria-label="Main navigation">
+              {navigation.map(([href, icon, label]) => (
+                <Link
+                  key={href}
+                  href={href}
+                  onClick={() => setOpen(false)}
+                  aria-current={path === href || path.startsWith(href + '/') ? 'page' : undefined}
+                >
+                  <Icon name={icon} />
+                  {label}
+                </Link>
+              ))}
+            </nav>
+            <details className="profile">
+              <summary>
+                <span className="avatar">{user.name.slice(0, 1).toUpperCase()}</span>
+                <span>
+                  {user.name}
+                  <small className="block muted">Personal account</small>
+                </span>
+                <span aria-hidden="true">⌄</span>
+              </summary>
+              <p className="my-3 break-all text-xs muted">{user.email}</p>
+              <button
+                className="button secondary w-full"
+                onClick={() => logout.mutate()}
+                disabled={logout.isPending}
+              >
+                Sign out
+              </button>
+              {logout.isError && (
+                <p role="alert" className="field-error">
+                  {logout.error.message}
+                </p>
+              )}
+            </details>
+          </div>
         </aside>
         <div className="app-main">
           <header className="app-topbar">
@@ -141,7 +161,7 @@ export function AppShell({ user, children }: { user: CurrentUser; children: Reac
               Workspace /{' '}
               <span className="text-slate-200">{active?.name ?? 'Getting started'}</span>
             </span>
-            <span className="badge">EARLY ACCESS</span>
+            <ThemeToggle />
           </header>
           <main className="content-area">
             {workspaces.isPending ? (

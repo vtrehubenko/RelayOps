@@ -1,5 +1,8 @@
 'use client';
 
+import { Brand } from './identity';
+import { RelayMap } from './relay-map';
+import { ThemeToggle } from './theme-toggle';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
@@ -41,26 +44,21 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   return (
     <div className="auth-page">
       <aside className="auth-story">
-        <Link className="brand" href="/">
-          ↗ RelayOps
-        </Link>
+        <Brand />
+        <RelayMap />
         <div>
-          <span className="eyebrow">BUILT FOR THE IN-BETWEEN</span>
-          <h1>
-            Your integrations.
-            <br />A clearer picture.
-          </h1>
-          <p>
-            A dedicated home for your team’s webhook infrastructure. Start with a workspace. Build
-            from there.
-          </p>
+          <h2>Follow every webhook.</h2>
+          <p>Trace incoming events, inspect each request and recover failed deliveries.</p>
         </div>
-        <span className="muted text-sm">Reliable webhooks. Complete visibility.</span>
       </aside>
       <main className="auth-main">
+        <div className="auth-tools">
+          <Brand />
+          <ThemeToggle />
+        </div>
         <div className="auth-card">
           <span className="eyebrow">YOUR RELAYOPS ACCOUNT</span>
-          <h2>{registerMode ? 'Make room for better operations.' : 'Welcome back.'}</h2>
+          <h1>{registerMode ? 'Create your account' : 'Welcome back'}</h1>
           <p className="muted">
             {registerMode
               ? 'Create your account, then set up your first workspace.'

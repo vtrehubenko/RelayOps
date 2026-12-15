@@ -16,6 +16,8 @@ export function EventHistory() {
 function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
   const [endpointId, setEndpointId] = useState('');
   const [failedOnly, setFailedOnly] = useState(false);
+  const [search, setSearch] = useState('');
+  const [order, setOrder] = useState('desc');
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
   const endpoints = useQuery({
@@ -24,12 +26,14 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
     retry: false,
   });
   const query = useQuery({
-    queryKey: ['events', workspaceId, endpointId, failedOnly, cursor ?? 'first'],
+    queryKey: ['events', workspaceId, endpointId, failedOnly, search, order, cursor ?? 'first'],
     retry: false,
     queryFn: () => {
       const params = new URLSearchParams({ limit: '25' });
       if (endpointId) params.set('endpointId', endpointId);
       if (failedOnly) params.set('failedOnly', 'true');
+      if (search) params.set('search', search);
+      if (order === 'asc') params.set('order', order);
       if (cursor) params.set('cursor', cursor);
       return api<EventPage>(`/workspaces/${workspaceId}/events?${params}`);
     },
@@ -41,7 +45,30 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
       <p className="mt-3 muted">
         Durably received webhooks for this workspace. Open an event to inspect its deliveries.
       </p>
-      <div className="mt-7 flex flex-wrap items-end gap-4">
+      <form
+        className="filters"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setCursors([]);
+          setSearch(String(new FormData(e.currentTarget).get('search')).trim());
+        }}
+      >
+        <label>
+          Search
+          <input
+            type="search"
+            name="search"
+            maxLength={80}
+            placeholder="Endpoint name or event ID"
+            onChange={(e) => {
+              if (!e.target.value) {
+                setCursors([]);
+                setSearch('');
+              }
+            }}
+          />
+        </label>
         <div className="min-w-0 flex-1">
           <label htmlFor="event-endpoint">Endpoint</label>
           <select
@@ -77,7 +104,22 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
             <option value="failed">Failed or dead-lettered</option>
           </select>
         </div>
+        <label>
+          Order
+          <select
+            value={order}
+            onChange={(e) => {
+              setOrder(e.target.value);
+              setCursors([]);
+            }}
+          >
+            <option value="desc">Newest first</option>
+            <option value="asc">Oldest first</option>
+          </select>
+        </label>
+        <button className="button primary">Search</button>
         <button
+          type="button"
           className="button secondary"
           disabled={query.isFetching}
           onClick={() => {
@@ -87,7 +129,7 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
         >
           Refresh
         </button>
-      </div>
+      </form>
       {endpoints.isError && (
         <div role="alert" className="error-box mt-4">
           Unable to load endpoint filters.{' '}
@@ -109,7 +151,9 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
         </div>
       ) : (
         <>
-          {query.data.items.length === 0 && failedOnly ? (
+          {query.data.items.length === 0 && search ? (
+            <p className="empty-state">No events match this search.</p>
+          ) : query.data.items.length === 0 && failedOnly ? (
             <section className="empty-state">
               <h2>No failed deliveries match these filters</h2>
             </section>

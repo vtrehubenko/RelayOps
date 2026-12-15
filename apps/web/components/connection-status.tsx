@@ -2,6 +2,7 @@
 
 import { useQuery } from '@tanstack/react-query';
 import { fetchHealth } from '../lib/health';
+import { Icon } from './identity';
 
 const apiUrl = '/api';
 
@@ -18,38 +19,18 @@ export function ConnectionStatus() {
       ? 'API unavailable'
       : 'API connected';
   return (
-    <section
-      className="mt-12 rounded-2xl border border-slate-800 bg-slate-900/60 p-7"
-      aria-labelledby="status-title"
+    <button
+      type="button"
+      className="flex items-center gap-2 text-sm muted"
+      title="Check again"
+      disabled={query.isFetching}
+      onClick={() => void query.refetch()}
     >
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <h2 id="status-title" className="text-lg font-semibold">
-          Backend connection
-        </h2>
-        <span
-          role="status"
-          aria-live="polite"
-          className={query.isError ? 'text-amber-300' : 'text-emerald-300'}
-        >
-          {status}
-        </span>
-      </div>
-      <p className="mt-4 text-sm text-slate-400">
-        {query.isError
-          ? 'Check that the API is running and the public API URL is correct.'
-          : 'The API connection is checked automatically every 15 seconds.'}
-      </p>
-      {query.data && !query.isError && (
-        <p className="mt-3 text-xs text-slate-500">Last response: {query.data.timestamp}</p>
-      )}
-      <button
-        type="button"
-        onClick={() => void query.refetch()}
-        disabled={query.isFetching}
-        className="mt-6 rounded-lg border border-slate-600 px-4 py-2 text-sm hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-emerald-300 disabled:opacity-50"
-      >
-        {query.isFetching ? 'Checking…' : 'Check again'}
-      </button>
-    </section>
+      <span className="sr-only">Backend connection</span>
+      <span role="status" className={query.isError ? 'text-amber-300' : 'text-emerald-300'}>
+        {status}
+      </span>
+      <Icon name="retry" size={15} />
+    </button>
   );
 }

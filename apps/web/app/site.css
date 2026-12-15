@@ -1,0 +1,242 @@
+@layer components {
+  .landing {
+    max-width: 1376px;
+    padding: 0 6%;
+    margin: auto;
+  }
+  .site-bar,
+  .site-bar nav,
+  .signal-label,
+  .auth-tools {
+    display: flex;
+    align-items: center;
+  }
+  .site-bar {
+    min-height: 84px;
+    gap: 20px;
+    justify-content: space-between;
+    font-size: 0.9rem;
+    font-weight: 500;
+    border-bottom: 1px solid var(--line);
+  }
+  .site-bar nav {
+    gap: 32px;
+    color: var(--soft);
+  }
+  .site-bar a:not(.button):hover,
+  .reliability summary:hover {
+    color: var(--accent);
+  }
+  .hero {
+    display: grid;
+    grid-template-columns: 52% 48%;
+    align-items: center;
+    padding: clamp(54px, 7vw, 100px) 0;
+  }
+  .hero h1 {
+    font-size: clamp(38px, 5vw, 71px);
+    letter-spacing: -0.068em;
+    font-weight: 650;
+    line-height: 1.04;
+    margin: 26px 0 22px;
+  }
+  .hero em {
+    color: var(--accent);
+    font-style: normal;
+  }
+  .hero p,
+  .workflow p,
+  .reliability p,
+  .auth-story p {
+    color: var(--soft);
+    line-height: 1.65;
+  }
+  .hero p {
+    max-width: 485px;
+    margin: 0 0 32px;
+    font-size: clamp(16px, 1.35vw, 19px);
+  }
+  .hero .button {
+    min-height: 49px;
+    padding: 14px 21px;
+    font-size: 0.94rem;
+  }
+  .signal-label {
+    gap: 10px;
+    color: var(--accent);
+    letter-spacing: 0.14em;
+  }
+  .relay-map {
+    position: relative;
+    background: radial-gradient(
+      ellipse at center,
+      color-mix(in srgb, var(--accent) 10%, transparent),
+      transparent 65%
+    );
+    color: var(--soft);
+  }
+  .relay-map > svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .hero .relay-map {
+    margin: 0 -6% 0 -3%;
+  }
+  .workflow {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    padding: 36px 0;
+    border-block: 1px solid var(--line);
+  }
+  .workflow article {
+    padding: 4px 11%;
+  }
+  .workflow article:first-child {
+    padding-left: 0;
+  }
+  .workflow article:last-child {
+    padding-right: 0;
+  }
+  .workflow article + article {
+    border-left: 1px solid var(--line);
+  }
+  .workflow svg {
+    color: var(--accent);
+  }
+  .workflow h2 {
+    margin: 20px 0 10px;
+    font-size: 1.24rem;
+  }
+  .workflow p,
+  .reliability p {
+    font-size: 0.94rem;
+  }
+  .reliability {
+    padding: 90px 0;
+    display: grid;
+    grid-template-columns: 1fr 1.3fr;
+    gap: 48px;
+  }
+  .reliability h2 {
+    font-size: 2rem;
+    margin-top: 12px;
+    max-width: 330px;
+  }
+  .reliability summary {
+    font-weight: 500;
+  }
+  .reliability details {
+    padding: 20px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .reliability p {
+    margin-top: 12px;
+  }
+  footer.site-bar {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  .auth-page {
+    min-height: 100dvh;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .auth-story {
+    background: var(--surface);
+    border-right: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    padding: 7% 10%;
+  }
+  .auth-story .relay-map {
+    width: 100%;
+    max-width: 540px;
+    margin: 24px auto;
+  }
+  .auth-story h2,
+  .auth-card h1 {
+    font-size: 2rem;
+    margin: 10px 0;
+  }
+  .auth-main {
+    display: grid;
+    place-items: center;
+    position: relative;
+    padding: 100px 24px 48px;
+  }
+  .auth-tools {
+    position: absolute;
+    top: 24px;
+    right: 6%;
+    left: 6%;
+    justify-content: end;
+  }
+  .auth-tools .brand {
+    display: none;
+  }
+  .auth-card {
+    width: 100%;
+    max-width: 390px;
+  }
+  @media (max-width: 900px) {
+    .site-bar nav,
+    .auth-story {
+      display: none;
+    }
+    .auth-page {
+      display: block;
+    }
+    .auth-tools {
+      justify-content: space-between;
+    }
+    .auth-tools .brand {
+      display: flex;
+    }
+    .hero {
+      grid-template-columns: 1fr;
+      padding: 54px 0 12px;
+    }
+    .hero h1 {
+      font-size: clamp(32px, 9vw, 67px);
+    }
+    .hero .relay-map {
+      margin: 18px auto 0;
+      width: 100%;
+      max-width: 530px;
+    }
+    .reliability {
+      grid-template-columns: 1fr;
+      gap: 20px;
+      padding: 54px 0;
+    }
+  }
+  @media (max-width: 650px) {
+    .site-bar {
+      min-height: 68px;
+      gap: 8px;
+    }
+    .site-bar .brand {
+      font-size: 1.2rem;
+    }
+    .workflow {
+      grid-template-columns: 1fr;
+      padding: 0;
+    }
+    .workflow article {
+      padding: 26px 0;
+    }
+    .workflow article + article {
+      border: 0;
+      border-top: 1px solid var(--line);
+    }
+    .hero .button {
+      font-size: 0.84rem;
+      padding: 11px 13px;
+    }
+    .hero h1 {
+      font-size: clamp(29px, 9.3vw, 60px);
+    }
+  }
+}

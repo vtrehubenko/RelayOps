@@ -7,9 +7,9 @@ export default function SettingsPage() {
   if (!active) return null;
   return (
     <div className="max-w-2xl">
-      <span className="eyebrow">SETTINGS</span>
-      <h1>Your workspace, your way.</h1>
-      <p className="muted mt-3">Manage the details that make this space yours.</p>
+      <span className="eyebrow">ACCOUNT</span>
+      <h1>Settings</h1>
+      <p className="muted mt-3">Manage your workspace and view account details.</p>
       <section className="panel mt-8">
         <h2>Workspace details</h2>
         <p className="muted text-sm mt-2 mb-7">
