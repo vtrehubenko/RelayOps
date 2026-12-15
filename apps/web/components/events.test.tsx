@@ -62,6 +62,12 @@ describe('event history UI', () => {
       '/api/workspaces/alpha/events?limit=25&endpointId=source',
       expect.any(Object),
     );
+    await userEvent.selectOptions(screen.getByLabelText('Delivery outcome'), 'failed');
+    await screen.findByText('DELIVERY FAILED');
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/workspaces/alpha/events?limit=25&endpointId=source&failedOnly=true',
+      expect.any(Object),
+    );
   });
   it('clears the previous workspace history and selected filter when switching', async () => {
     vi.stubGlobal(

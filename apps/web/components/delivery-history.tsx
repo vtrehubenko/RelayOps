@@ -1,23 +1,27 @@
 'use client';
 
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import type { DeliveryDetails, DeliveryPage } from '@relayops/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { DeliveryDetails, DeliveryPage, DeliverySummary } from '@relayops/shared';
 import { api } from '../lib/api';
 
-export function DeliveryHistory({
-  workspaceId,
-  eventId,
-}: {
+interface HistoryProps {
   workspaceId: string;
   eventId: string;
-}) {
+  owner?: boolean;
+}
+export function DeliveryHistory({ workspaceId, eventId, owner }: HistoryProps) {
   return (
-    <DeliveryList key={`${workspaceId}:${eventId}`} workspaceId={workspaceId} eventId={eventId} />
+    <DeliveryList
+      key={`${workspaceId}:${eventId}`}
+      workspaceId={workspaceId}
+      eventId={eventId}
+      owner={owner}
+    />
   );
 }
 
-function DeliveryList({ workspaceId, eventId }: { workspaceId: string; eventId: string }) {
+function DeliveryList({ workspaceId, eventId, owner }: HistoryProps) {
   const [cursors, setCursors] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const cursor = cursors.at(-1);
@@ -67,7 +71,30 @@ function DeliveryList({ workspaceId, eventId }: { workspaceId: string; eventId: 
                     <span className="badge">{delivery.status.replaceAll('_', ' ')}</span>
                   </div>
                   <p className="mt-2 break-all text-xs muted">{delivery.url}</p>
-                  <p className="mt-2 text-xs muted">{delivery.attemptCount} attempt(s)</p>
+                  <p className="mt-2 text-xs muted">
+                    Attempts this run: {delivery.cycleAttempts} of {delivery.maxAttempts} · Total:{' '}
+                    {delivery.attemptCount}
+                  </p>
+                  {delivery.nextAttemptAt && (
+                    <p className="mt-2 text-sm text-amber-300">
+                      Next retry:{' '}
+                      <time dateTime={delivery.nextAttemptAt}>
+                        {new Date(delivery.nextAttemptAt).toLocaleString()}
+                      </time>
+                    </p>
+                  )}
+                  {delivery.status === 'DEAD_LETTERED' && (
+                    <p className="mt-2 text-sm text-amber-300">
+                      Automatic retries stopped. Review the attempts before replaying.
+                    </p>
+                  )}
+                  {owner && (
+                    <DeliveryAction
+                      key={delivery.id + delivery.status + delivery.attemptCount}
+                      workspaceId={workspaceId}
+                      delivery={delivery}
+                    />
+                  )}
                   <button
                     className="mt-3 text-sm text-indigo-300"
                     aria-expanded={selected === delivery.id}
@@ -117,6 +144,78 @@ function DeliveryList({ workspaceId, eventId }: { workspaceId: string; eventId: 
   );
 }
 
+function DeliveryAction({
+  workspaceId,
+  delivery,
+}: {
+  workspaceId: string;
+  delivery: DeliverySummary;
+}) {
+  const client = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const replay = ['FAILED', 'DEAD_LETTERED'].includes(delivery.status);
+  const action = replay ? 'replay' : 'cancel';
+  const mutation = useMutation({
+    mutationFn: () =>
+      api<void>(`/workspaces/${workspaceId}/deliveries/${delivery.id}/${action}`, {
+        method: 'POST',
+        body: JSON.stringify({ attemptCount: delivery.attemptCount }),
+      }),
+    retry: false,
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ['deliveries', workspaceId, delivery.eventId] }),
+        client.invalidateQueries({ queryKey: ['delivery', workspaceId, delivery.id] }),
+        client.invalidateQueries({ queryKey: ['events', workspaceId] }),
+      ]);
+    },
+  });
+  if (!replay && !['PENDING', 'RETRY_SCHEDULED'].includes(delivery.status)) return null;
+  return (
+    <div className="mt-3">
+      {confirming && (
+        <p className="mb-2 text-sm">
+          {replay
+            ? 'Resend the original payload to the URL above with the same idempotency key? The receiver may already have processed it.'
+            : 'Stop this delivery permanently? Cancelled deliveries cannot be replayed.'}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <button
+          className="button secondary"
+          disabled={mutation.isPending || mutation.isSuccess}
+          onClick={() => (confirming ? mutation.mutate() : setConfirming(true))}
+        >
+          {mutation.isPending
+            ? 'Updating…'
+            : confirming
+              ? `Confirm ${action}`
+              : replay
+                ? 'Replay delivery'
+                : 'Cancel delivery'}
+        </button>
+        {confirming && (
+          <button
+            className="text-sm muted"
+            disabled={mutation.isPending}
+            onClick={() => {
+              setConfirming(false);
+              mutation.reset();
+            }}
+          >
+            Go back
+          </button>
+        )}
+      </div>
+      {mutation.isError && (
+        <p className="error-box mt-2" role="alert">
+          {mutation.error.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function AttemptHistory({ workspaceId, deliveryId }: { workspaceId: string; deliveryId: string }) {
   const query = useQuery({
     queryKey: ['delivery', workspaceId, deliveryId],
@@ -146,7 +245,11 @@ function AttemptHistory({ workspaceId, deliveryId }: { workspaceId: string; deli
             Current status: {query.data.status.replaceAll('_', ' ')}
           </p>
           {query.data.attempts.length === 0 && (
-            <p className="mt-3 muted">Waiting for the delivery worker. No attempts yet.</p>
+            <p className="mt-3 muted">
+              {query.data.status === 'CANCELLED'
+                ? 'Cancelled before the first attempt.'
+                : 'Waiting for the delivery worker. No attempts yet.'}
+            </p>
           )}
           {query.data.attemptsTruncated && (
             <p className="mt-3 muted">Showing the latest 100 attempts.</p>
@@ -155,7 +258,8 @@ function AttemptHistory({ workspaceId, deliveryId }: { workspaceId: string; deli
             {query.data.attempts.map((attempt) => (
               <li key={attempt.id} className="rounded-lg bg-slate-950 p-3 text-xs">
                 <p className="font-medium">
-                  Attempt {attempt.number} · {attempt.finishedAt ? 'Finished' : 'In progress'}
+                  Attempt {attempt.number} · {attempt.manual && 'Manual replay · '}
+                  {attempt.finishedAt ? 'Finished' : 'In progress'}
                 </p>
                 <time className="mt-2 block muted" dateTime={attempt.startedAt}>
                   {new Date(attempt.startedAt).toLocaleString()}
@@ -167,11 +271,7 @@ function AttemptHistory({ workspaceId, deliveryId }: { workspaceId: string; deli
                 {attempt.errorCode && (
                   <p className="mt-2">{attempt.errorCode.replaceAll('_', ' ')}</p>
                 )}
-                {attempt.retryable === true && (
-                  <p className="mt-2 muted">
-                    Potentially retryable failure. Automatic retries are not enabled.
-                  </p>
-                )}
+                {attempt.retryable === true && <p className="mt-2 muted">Retryable failure.</p>}
                 {attempt.errorCode && attempt.retryable === false && (
                   <p className="mt-2 muted">Non-retryable failure.</p>
                 )}

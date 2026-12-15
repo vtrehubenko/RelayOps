@@ -18,16 +18,19 @@ const delivery = {
   url: 'https://receiver.example/hook',
   status: 'FAILED',
   attemptCount: 1,
+  maxAttempts: 5,
+  cycleAttempts: 1,
+  nextAttemptAt: null,
   createdAt: '2026-12-14T12:00:00Z',
   startedAt: '2026-12-14T12:00:01Z',
   finishedAt: '2026-12-14T12:00:02Z',
 };
 const page = { deliveryEnabled: true, items: [delivery], nextCursor: null };
-function renderHistory() {
+function renderHistory(owner = false) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const view = render(
     <QueryClientProvider client={client}>
-      <DeliveryHistory workspaceId="alpha" eventId="event-one" />
+      <DeliveryHistory workspaceId="alpha" eventId="event-one" owner={owner} />
     </QueryClientProvider>,
   );
   return { ...view, client };
@@ -85,9 +88,49 @@ describe('delivery history UI', () => {
       await screen.findByRole('button', { name: 'View attempts for Billing receiver' }),
     );
     expect(await screen.findByText('HTTP 503 · 120 ms')).toBeTruthy();
-    expect(screen.getByText(/Automatic retries are not enabled/)).toBeTruthy();
+    expect(screen.getByText('Retryable failure.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Replay delivery' })).toBeNull();
     expect(screen.getByText('Current status: FAILED')).toBeTruthy();
   });
+  it.each([
+    ['DEAD_LETTERED', 'Replay', 'replay', 'PENDING'],
+    ['RETRY_SCHEDULED', 'Cancel', 'cancel', 'CANCELLED'],
+  ])(
+    'confirms owner actions on %s and refreshes the state',
+    async (status, label, action, result) => {
+      let updated = false;
+      const fetch = vi.fn(async (_path: string, init: RequestInit) => {
+        if (init.method === 'POST') {
+          updated = true;
+          return new Response(null, { status: 204 });
+        }
+        return new Response(
+          JSON.stringify({
+            ...page,
+            items: [
+              {
+                ...delivery,
+                status: updated ? result : status,
+                nextAttemptAt:
+                  !updated && status === 'RETRY_SCHEDULED' ? delivery.finishedAt : null,
+              },
+            ],
+          }),
+        );
+      });
+      vi.stubGlobal('fetch', fetch);
+      renderHistory(true);
+      await userEvent.click(await screen.findByRole('button', { name: label + ' delivery' }));
+      expect(updated).toBe(false);
+      if (action === 'cancel') expect(screen.getByText(/Next retry/)).toBeTruthy();
+      await userEvent.click(screen.getByRole('button', { name: 'Confirm ' + action }));
+      expect(await screen.findByText(result)).toBeTruthy();
+      expect(fetch).toHaveBeenCalledWith(
+        '/api/workspaces/alpha/deliveries/delivery-one/' + action,
+        expect.objectContaining({ method: 'POST', body: '{"attemptCount":1}' }),
+      );
+    },
+  );
   it('paginates deliveries and clears the previous tenant selection on workspace change', async () => {
     const fetch = vi.fn(
       async (path: string) =>

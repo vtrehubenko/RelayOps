@@ -15,6 +15,7 @@ export function EventHistory() {
 }
 function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
   const [endpointId, setEndpointId] = useState('');
+  const [failedOnly, setFailedOnly] = useState(false);
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
   const endpoints = useQuery({
@@ -23,11 +24,12 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
     retry: false,
   });
   const query = useQuery({
-    queryKey: ['events', workspaceId, endpointId, cursor ?? 'first'],
+    queryKey: ['events', workspaceId, endpointId, failedOnly, cursor ?? 'first'],
     retry: false,
     queryFn: () => {
       const params = new URLSearchParams({ limit: '25' });
       if (endpointId) params.set('endpointId', endpointId);
+      if (failedOnly) params.set('failedOnly', 'true');
       if (cursor) params.set('cursor', cursor);
       return api<EventPage>(`/workspaces/${workspaceId}/events?${params}`);
     },
@@ -58,6 +60,21 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
                 {endpoint.name}
               </option>
             ))}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="event-result">Delivery outcome</label>
+          <select
+            id="event-result"
+            className="mt-2"
+            value={failedOnly ? 'failed' : 'all'}
+            onChange={(event) => {
+              setFailedOnly(event.target.value === 'failed');
+              setCursors([]);
+            }}
+          >
+            <option value="all">All events</option>
+            <option value="failed">Failed or dead-lettered</option>
           </select>
         </div>
         <button
@@ -92,7 +109,11 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
         </div>
       ) : (
         <>
-          {query.data.items.length === 0 ? (
+          {query.data.items.length === 0 && failedOnly ? (
+            <section className="empty-state">
+              <h2>No failed deliveries match these filters</h2>
+            </section>
+          ) : query.data.items.length === 0 ? (
             <section className="empty-state">
               <h2>No events received</h2>
               <p className="muted mt-3">
@@ -112,7 +133,7 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
                 >
                   <div className="flex flex-wrap justify-between gap-3">
                     <h2>{event.endpointName}</h2>
-                    <span className="badge">RECEIVED</span>
+                    <span className="badge">{failedOnly ? 'DELIVERY FAILED' : 'RECEIVED'}</span>
                   </div>
                   <p className="mt-3 text-xs muted">
                     <time dateTime={event.receivedAt}>
@@ -161,10 +182,23 @@ export function EventDetail({ eventId }: { eventId: string }) {
   const { active } = useWorkspace();
   if (!active) return <p role="status">Opening workspace setup…</p>;
   return (
-    <WorkspaceEvent key={`${active.id}:${eventId}`} workspaceId={active.id} eventId={eventId} />
+    <WorkspaceEvent
+      key={`${active.id}:${eventId}`}
+      workspaceId={active.id}
+      eventId={eventId}
+      owner={active.role === 'OWNER'}
+    />
   );
 }
-function WorkspaceEvent({ workspaceId, eventId }: { workspaceId: string; eventId: string }) {
+function WorkspaceEvent({
+  workspaceId,
+  eventId,
+  owner,
+}: {
+  workspaceId: string;
+  eventId: string;
+  owner: boolean;
+}) {
   const query = useQuery({
     queryKey: ['event', workspaceId, eventId],
     queryFn: () => api<EventDetails>(`/workspaces/${workspaceId}/events/${eventId}`),
@@ -229,7 +263,7 @@ function WorkspaceEvent({ workspaceId, eventId }: { workspaceId: string; eventId
           View endpoint →
         </Link>
       </section>
-      <DeliveryHistory workspaceId={workspaceId} eventId={eventId} />
+      <DeliveryHistory workspaceId={workspaceId} eventId={eventId} owner={owner} />
       <section className="panel mt-6">
         <h2>{event.bodyText === null ? 'Payload (base64)' : 'Original payload'}</h2>
         <p className="mt-2 text-xs muted">
