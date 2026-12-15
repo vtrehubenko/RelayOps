@@ -486,6 +486,100 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
     });
     await act(id, 'replay', 2).expect(409);
   });
+  it('groups event, outcome and attempt dates independently within the selected UTC days', async () => {
+    const endpoint = await source(['/ok', '/error', '/redirect', '/ok', '/ok', '/ok']);
+    const event = await receivedEvent(endpoint.publicId);
+    const first = new Date('2024-02-28T00:00:00.000Z');
+    const last = new Date('2024-03-01T23:59:59.999Z');
+    const outside = new Date('2024-03-02T00:00:00.000Z');
+    await db.webhookEvent.update({ where: { id: event.id }, data: { receivedAt: first } });
+    const [ok, fail, dead, cancel, late] = event.deliveries;
+    const finish = (
+      id: string,
+      status: 'SUCCEEDED' | 'FAILED' | 'DEAD_LETTERED' | 'CANCELLED',
+      finishedAt: Date,
+    ) => db.delivery.update({ where: { id }, data: { status, finishedAt } });
+    await finish(ok!.id, 'SUCCEEDED', first);
+    await finish(fail!.id, 'FAILED', last);
+    await finish(dead!.id, 'DEAD_LETTERED', last);
+    await finish(cancel!.id, 'CANCELLED', last);
+    await finish(late!.id, 'SUCCEEDED', outside);
+    await db.deliveryAttempt.createMany({
+      data: [
+        { deliveryId: ok!.id, number: 1, statusCode: 200, durationMs: 0, finishedAt: first },
+        { deliveryId: fail!.id, number: 1, statusCode: 503, durationMs: 100, finishedAt: first },
+        { deliveryId: fail!.id, number: 2, statusCode: 503, durationMs: 200, finishedAt: last },
+        { deliveryId: dead!.id, number: 1, statusCode: null, durationMs: 9000, finishedAt: last },
+        { deliveryId: dead!.id, number: 2, statusCode: 404, durationMs: 300, finishedAt: last },
+        { deliveryId: late!.id, number: 1, statusCode: 500, durationMs: 800, finishedAt: outside },
+      ].map((row) => ({ ...row, workspaceId, startedAt: row.finishedAt })),
+    });
+    const second = await source();
+    const another = await receivedEvent(second.publicId);
+    await db.webhookEvent.update({ where: { id: another.id }, data: { receivedAt: last } });
+    await finish(another.deliveries[0]!.id, 'SUCCEEDED', last);
+    await db.deliveryAttempt.create({
+      data: {
+        workspaceId,
+        deliveryId: another.deliveries[0]!.id,
+        number: 1,
+        finishedAt: last,
+        statusCode: 502,
+        durationMs: 900,
+      },
+    });
+    const get = (filter = '', tenant = workspaceId, session = cookie) =>
+      request(app.getHttpServer())
+        .get('/workspaces/' + tenant + '/analytics?from=2024-02-28&to=2024-03-01' + filter)
+        .set('Cookie', session);
+    const result = await get('&endpointId=' + endpoint.id).expect(200);
+    expect(result.body).toMatchObject({
+      totals: { events: 1, successful: 1, failed: 2, successRate: expect.closeTo(100 / 3) },
+      days: [
+        { day: '2024-02-28', events: 1, successful: 1, failed: 0, successRate: 100 },
+        { day: '2024-02-29', events: 0, successful: 0, failed: 0, successRate: null },
+        { day: '2024-03-01', events: 0, successful: 0, failed: 2, successRate: 0 },
+      ],
+      endpoints: [
+        {
+          endpointId: endpoint.id,
+          name: endpoint.name,
+          failed: 2,
+          successful: 1,
+          failureRate: expect.closeTo(200 / 3),
+        },
+      ],
+      latency: {
+        samples: 4,
+        averageMs: 150,
+        p50Ms: 150,
+        p95Ms: expect.closeTo(285),
+        p99Ms: expect.closeTo(297),
+      },
+      httpErrors: [
+        { statusCode: 503, count: 2 },
+        { statusCode: 404, count: 1 },
+      ],
+    });
+    const combined = await get().expect(200);
+    expect(combined.body.totals).toEqual({ events: 2, successful: 2, failed: 2, successRate: 50 });
+    expect(combined.body.latency.samples).toBe(5);
+    expect(combined.body.endpoints[1]).toMatchObject({ endpointId: second.id, failureRate: 0 });
+    expect(combined.body.httpErrors[2]).toEqual({ statusCode: 502, count: 1 });
+    const isolated = await get('', otherWorkspaceId, outsider).expect(200);
+    expect(isolated.body).toMatchObject({
+      totals: { events: 0, successful: 0, failed: 0, successRate: null },
+      endpoints: [],
+      httpErrors: [],
+      latency: { samples: 0, averageMs: null, p50Ms: null, p95Ms: null, p99Ms: null },
+    });
+    await get('&endpointId=' + endpoint.id, otherWorkspaceId, outsider).expect(404);
+    await get('', workspaceId, outsider).expect(404);
+    await get('', workspaceId, '').expect(401);
+    await get('&endpointId=invalid').expect(400);
+    await get('&workspaceId=' + otherWorkspaceId).expect(400);
+    await get('&from=2024-01-01').expect(400);
+  });
   it('computes workspace totals, filters activity and isolates related directories', async () => {
     const get = (path: string, session = cookie, tenant = workspaceId) =>
       request(app.getHttpServer()).get(`/workspaces/${tenant}/${path}`).set('Cookie', session);

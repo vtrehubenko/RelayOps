@@ -1,6 +1,12 @@
-import { Body, Controller, Get, Patch, Post, Req, UseGuards } from '@nestjs/common';
-import { ApiBody, ApiCookieAuth, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
-import { workspaceSchema, type WorkspaceInput } from '@relayops/shared';
+import { Body, Controller, Get, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { ApiBody, ApiCookieAuth, ApiParam, ApiQuery, ApiResponse, ApiTags } from '@nestjs/swagger';
+import {
+  analyticsQuerySchema,
+  type AnalyticsQuery,
+  workspaceSchema,
+  type WorkspaceInput,
+} from '@relayops/shared';
+import { AnalyticsService } from './analytics.service';
 import { AuthGuard, type AuthRequest } from '../auth/auth.guard';
 import { InputPipe } from '../common/input.pipe';
 import { OwnerOnly, WorkspaceGuard } from './workspace.guard';
@@ -21,7 +27,10 @@ const body = {
 @Controller('workspaces')
 @UseGuards(AuthGuard)
 export class WorkspacesController {
-  constructor(private readonly workspaces: WorkspacesService) {}
+  constructor(
+    private readonly workspaces: WorkspacesService,
+    private readonly analytics: AnalyticsService,
+  ) {}
   @Post()
   @ApiResponse({ status: 201, type: WorkspaceDto })
   @ApiBody(body)
@@ -53,6 +62,24 @@ export class WorkspacesController {
   })
   dashboard(@Req() request: AuthRequest) {
     return this.workspaces.dashboard(request.workspace.id);
+  }
+  @Get(':workspaceId/analytics')
+  @UseGuards(WorkspaceGuard)
+  @ApiParam({ name: 'workspaceId', format: 'uuid' })
+  @ApiQuery({ name: 'from', type: String, format: 'date', description: 'First UTC day, inclusive' })
+  @ApiQuery({ name: 'to', type: String, format: 'date', description: 'Last UTC day, inclusive' })
+  @ApiQuery({ name: 'endpointId', required: false, type: String, format: 'uuid' })
+  @ApiResponse({
+    status: 200,
+    description: 'Daily counts and rates, endpoint failures, HTTP latency and top error codes',
+  })
+  @ApiResponse({ status: 400, description: 'Invalid filters or more than 366 days' })
+  @ApiResponse({ status: 404, description: 'Workspace or endpoint unavailable' })
+  report(
+    @Req() request: AuthRequest,
+    @Query(new InputPipe(analyticsQuerySchema)) query: AnalyticsQuery,
+  ) {
+    return this.analytics.report(request.workspace.id, query);
   }
   @Patch(':workspaceId')
   @ApiResponse({ status: 200, type: WorkspaceDto })

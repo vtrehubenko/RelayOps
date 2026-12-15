@@ -4,11 +4,12 @@ import { DatabaseModule } from '../database/database.module';
 import { WorkspacesController } from './workspaces.controller';
 import { WorkspacesService } from './workspaces.service';
 import { WorkspaceGuard } from './workspace.guard';
+import { AnalyticsService } from './analytics.service';
 
 @Module({
   imports: [AuthModule, DatabaseModule],
   controllers: [WorkspacesController],
-  providers: [WorkspacesService, WorkspaceGuard],
+  providers: [WorkspacesService, WorkspaceGuard, AnalyticsService],
   exports: [WorkspacesService, WorkspaceGuard],
 })
 export class WorkspacesModule {}
