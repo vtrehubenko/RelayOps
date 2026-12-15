@@ -1,6 +1,7 @@
 import Link from 'next/link';
 
 const paths = {
+  chart: 'M3 3v18h18M8 16v-5m5 5V5m5 11V8',
   grid: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   route: 'M5 8a3 3 0 1 1 .01 0M19 22a3 3 0 1 1 .01 0M8 5h9a3.5 3.5 0 0 1 0 7H7a3.5 3.5 0 0 0 0 7h9',
   arrow: 'M4 12h16m-6-6 6 6-6 6',

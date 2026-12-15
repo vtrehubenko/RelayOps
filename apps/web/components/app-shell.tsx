@@ -12,6 +12,7 @@ import { LiveMonitor } from './live-monitor';
 
 const navigation = [
   ['/dashboard', 'grid', 'Overview'],
+  ['/analytics', 'chart', 'Analytics'],
   ['/endpoints', 'route', 'Endpoints'],
   ['/destinations', 'send', 'Destinations'],
   ['/events', 'inbox', 'Events'],

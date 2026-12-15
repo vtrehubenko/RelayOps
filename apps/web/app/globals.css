@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import './site.css';
+@import './analytics.css';
 :root {
   color-scheme: dark;
   --bg: #0b0e0e;

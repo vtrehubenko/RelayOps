@@ -7,7 +7,8 @@ import { Icon } from './identity';
 
 type State = 'Connecting' | 'Live' | 'Reconnecting' | 'Offline';
 const activity = ['dashboard', 'events', 'activity', 'deliveries', 'delivery'];
-const configuration = ['endpoints', 'destinations', 'event'];
+// Refresh reports on sync and reconnect instead of recomputing percentiles per delivery.
+const configuration = ['endpoints', 'destinations', 'event', 'analytics'];
 
 export function LiveMonitor({ workspaceId }: { workspaceId: string }) {
   const client = useQueryClient();

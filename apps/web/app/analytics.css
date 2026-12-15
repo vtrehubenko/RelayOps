@@ -1,0 +1,56 @@
+@layer components {
+  .report-plots {
+    cursor: crosshair;
+    margin-top: 24px;
+    outline-offset: 6px;
+  }
+  .report-plots:focus-visible {
+    outline: 2px solid var(--accent);
+  }
+  .report-plot {
+    display: flex;
+    height: 116px;
+    margin: 10px 0 20px;
+    border-block: 1px solid var(--line);
+    background: linear-gradient(transparent 49.5%, var(--line) 49.5% 50.5%, transparent 50.5%);
+  }
+  .report-plot > div {
+    flex: 1;
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+  }
+  .report-plot > div[data-selected='true'] {
+    background: var(--hover);
+    box-shadow:
+      inset 1px 0 var(--soft),
+      inset -1px 0 var(--soft);
+  }
+  .report-plot span {
+    display: block;
+    width: min(80%, 42px);
+    background: var(--accent);
+  }
+  .report-list {
+    max-height: 430px;
+    overflow: auto;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+    margin-top: 8px;
+  }
+  .report-list li {
+    padding: 15px 0 6px;
+  }
+  .report-track {
+    background: var(--hover);
+    border-radius: 4px;
+    margin-top: 8px;
+    height: 6px;
+    overflow: hidden;
+  }
+  .report-track span {
+    display: block;
+    background: var(--bad);
+    height: 100%;
+  }
+}
