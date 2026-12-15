@@ -5,8 +5,8 @@
 RelayOps is a developer-oriented SaaS for webhook delivery, monitoring, and debugging.
 The current implementation provides authentication, isolated team workspaces, and
 webhook endpoint/destination configuration, durable webhook ingestion, asynchronous HTTPS
-delivery, automatic retries, manual replay and event/attempt history. Analytics are deferred; no mock metrics
-are shown. See [the roadmap](docs/ROADMAP.md).
+delivery, automatic retries, manual replay, event/attempt history and real-time monitoring.
+See [the roadmap](docs/ROADMAP.md).
 
 ## Architecture
 
@@ -21,7 +21,8 @@ are shown. See [the roadmap](docs/ROADMAP.md).
 The browser uses same-origin `/api` requests through Next.js. The backend owns
 identity, authorization, and data access. PostgreSQL stores users, hashed sessions,
 workspaces, events, and delivery attempts. Redis provides rate limiting and BullMQ jobs
-for a separately runnable delivery worker. WebSocket features are deferred.
+for a separately runnable delivery worker. Redis Pub/Sub carries change notifications
+from the API and worker to the authenticated WebSocket gateway.
 
 Read [architecture](docs/architecture.md), [authentication](docs/authentication.md),
 [endpoint configuration](docs/endpoints.md), and [project conventions](AGENTS.md) before extending the project.
@@ -101,7 +102,9 @@ on a full page reload. No default accounts or seeded passwords are installed.
 Frontend: `/`, `/register`, `/login`, `/onboarding`, `/dashboard`, `/settings`.
 The final three routes require a live session; users without workspaces enter onboarding.
 The dashboard shows workspace totals, seven UTC days of event traffic and recent deliveries.
-Use **Refresh** to fetch changes. Open `/workspaces` to switch or create workspaces and
+When the connection shows **Live**, incoming events and delivery changes refresh
+active views automatically. **Refresh** is available during reconnects. Open
+`/workspaces` to switch or create workspaces and
 `/destinations` to find outgoing targets. `/deliveries` and `/failures` provide search,
 filters, sorting, pagination and expandable attempt history. The theme button remembers
 the current browser's preference. See [dashboard metrics and API](docs/phase-6-verification.md).
@@ -184,20 +187,21 @@ CSRF checks. Configure a signing secret before accepting untrusted/public traffi
 
 ## Commands
 
-| Command                                 | Purpose                                                                     |
-| --------------------------------------- | --------------------------------------------------------------------------- |
-| `pnpm dev`                              | Build shared contracts, generate Prisma, watch applications                 |
-| `pnpm worker`                           | Run the built delivery worker; requires explicit activation                 |
-| `pnpm build`                            | Generate Prisma and build in dependency order                               |
-| `pnpm lint` / `pnpm typecheck`          | ESLint / strict TypeScript                                                  |
-| `pnpm test`                             | Contract, API unit/HTTP, frontend form and flow tests                       |
-| `pnpm test:integration`                 | Real PostgreSQL/Redis authentication and tenant isolation tests             |
-| `pnpm test:smoke`                       | Built apps on 3100/3101; HTTP health, OpenAPI, and protected-route redirect |
-| `pnpm format` / `pnpm format:check`     | Write / check formatting                                                    |
-| `pnpm db:generate` / `pnpm db:validate` | Generate client / validate schema                                           |
-| `pnpm db:migrate --name <name>`         | Generate development migration after a schema change                        |
-| `pnpm db:deploy`                        | Apply committed migrations                                                  |
-| `pnpm infra:up` / `pnpm infra:down`     | Start / stop infrastructure, retaining volumes                              |
+| Command                                 | Purpose                                                                                         |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `pnpm dev`                              | Build shared contracts, generate Prisma, watch applications                                     |
+| `pnpm worker`                           | Run the built delivery worker; requires explicit activation                                     |
+| `pnpm build`                            | Generate Prisma and build in dependency order                                                   |
+| `pnpm lint` / `pnpm typecheck`          | ESLint / strict TypeScript                                                                      |
+| `pnpm test`                             | Contract, API unit/HTTP, frontend form and flow tests                                           |
+| `pnpm test:integration`                 | Real PostgreSQL/Redis authentication and tenant isolation tests                                 |
+| `pnpm test:smoke`                       | Built apps on 3100/3101; HTTP health, OpenAPI, and protected-route redirect                     |
+| `pnpm test:live`                        | Built apps on 3197/3001, isolated PostgreSQL schema and Redis prefix, WebSocket through Next.js |
+| `pnpm format` / `pnpm format:check`     | Write / check formatting                                                                        |
+| `pnpm db:generate` / `pnpm db:validate` | Generate client / validate schema                                                               |
+| `pnpm db:migrate --name <name>`         | Generate development migration after a schema change                                            |
+| `pnpm db:deploy`                        | Apply committed migrations                                                                      |
+| `pnpm infra:up` / `pnpm infra:down`     | Start / stop infrastructure, retaining volumes                                                  |
 
 Integration tests require local API environment settings (or injected CI variables),
 create a random PostgreSQL schema and Redis namespace, and remove only those test
@@ -261,5 +265,9 @@ CI installs locked dependencies, starts Compose, validates/applies migrations, c
 formatting/lint/types, runs unit/component and database integration tests, builds, and
 runs HTTP smoke tests. Deployment and pushing code require explicit owner permission.
 
-Next: Phase 7, authenticated real-time monitoring.
+For live updates, open the exact origin configured in `WEB_ORIGIN` (normally
+`http://localhost:3000`). Allow WebSocket upgrades on `/api/live/:workspaceId` when
+using a reverse proxy. See [live monitoring and local checks](docs/phase-7-verification.md).
+
+Next: Phase 8, analytics and reporting.
 Production also needs queue/event retention, storage quotas, readiness and deployment hardening.

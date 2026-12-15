@@ -71,7 +71,7 @@ descending pagination, capped at 100 rows; list responses omit bodies and captur
 Cursor and endpoint filters are checked within the authorized workspace. Detail returns
 the exact bytes in base64 and UTF-8 text where valid, redacted headers, and body hash.
 The UI renders payloads as escaped text, never HTML, and clears history/details on a
-workspace switch. `/events` supports endpoint filtering, pagination and manual refresh;
+workspace switch. `/events` supports endpoint filtering, pagination, live updates and manual refresh;
 `/events/:eventId` displays event details. There are no fake delivery metrics.
 
 ## Reliable scheduling

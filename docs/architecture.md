@@ -52,8 +52,16 @@ Its outbox dispatcher and reconciliation loop publish ID-only BullMQ jobs. Postg
 claims and completion tokens protect state against duplicate jobs and stale workers;
 at-least-once recovery may resend an interrupted request. PostgreSQL owns retry deadlines,
 attempt budgets and dead letters. BullMQ carries runnable delivery IDs, with one job
-attempt per publication. See [delivery design](delivery.md). Nest's Socket.IO
-packages remain extension points; no real-time gateway is exposed yet.
+attempt per publication. See [delivery design](delivery.md).
+
+## Live monitoring
+
+The API and worker publish workspace change notifications via Redis Pub/Sub after
+writes commit. Nest handles native WebSocket upgrades on `/live/:workspaceId` using
+`ws`. Next.js forwards the browser's same-origin `/api/live/:workspaceId` connection.
+The gateway checks the origin, session and workspace membership on connection and
+revalidates access before each batch. TanStack Query fetches authorized HTTP snapshots
+on changes, reconnects and periodic syncs. See [Phase 7](phase-7-verification.md).
 
 ## Infrastructure and toolchain
 

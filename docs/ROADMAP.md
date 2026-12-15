@@ -5,11 +5,12 @@
 - Phase 0: verified. Docker/PostgreSQL/Redis run locally; the original GitHub Actions [CI run](https://github.com/vtrehubenko/RelayOps/actions/runs/48826154050) completed successfully for commit `2620932`.
 - Phase 1: implemented and verified, including database integration and browser flows. Requirements: [PHASE_1.md](PHASE_1.md). Design: [authentication.md](authentication.md). Results and remaining limitations: [phase-1-verification.md](phase-1-verification.md).
 - Phase 2: implemented and verified. Design and API: [endpoints.md](endpoints.md). Results: [phase-2-verification.md](phase-2-verification.md). Phases 1–2 were pushed through commit `03a6c6b`; [hosted CI](https://github.com/vtrehubenko/RelayOps/actions/runs/49030249885) passed.
-- Phase 3: implemented and verified locally. Design: [ingestion.md](ingestion.md). Results and limitations: [phase-3-verification.md](phase-3-verification.md). Phase 3 commits remain local; hosted CI has not run for them.
+- Phase 3: implemented and verified locally. Design: [ingestion.md](ingestion.md). Results and limitations: [phase-3-verification.md](phase-3-verification.md).
 - Phase 4: implemented and verified locally. Outbound delivery is opt-in. Design: [delivery.md](delivery.md). Results and limitations: [phase-4-verification.md](phase-4-verification.md).
 - Phase 5: implemented and verified locally. See [retry policy and owner actions](delivery.md#retry-policy) and [verification results](phase-5-verification.md).
-- Phase 6: implemented and verified locally. See [dashboard metrics, APIs and checks](phase-6-verification.md).
-- Phases 7–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 6: implemented and verified locally. See [dashboard metrics, APIs and checks](phase-6-verification.md). Phases 3–6 were pushed through commit `486c441`.
+- Phase 7: implemented locally. See [live monitoring and verification](phase-7-verification.md).
+- Phases 8–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 
@@ -326,7 +327,7 @@ and authorized manual replay.
 
 ### Phase 6 — Core frontend dashboard
 
-Status: implemented locally. The dashboard reads workspace snapshots; real-time updates remain Phase 7.
+Status: implemented locally. The dashboard reads workspace snapshots refreshed by Phase 7 notifications.
 
 Build a professional, responsive B2B SaaS interface.
 
@@ -378,6 +379,8 @@ Implement basic functional UI during earlier phases.
 Use this phase to complete and polish the overall experience.
 
 ### Phase 7 — Real-time monitoring
+
+Status: implemented locally. See [verification and limitations](phase-7-verification.md).
 
 Implement:
 
