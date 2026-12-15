@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { EndpointSummary, EventPage, EventDetails } from '@relayops/shared';
 import { api } from '../lib/api';
 import { useWorkspace } from './app-shell';
+import { DeliveryHistory } from './delivery-history';
 
 export function EventHistory() {
   const { active } = useWorkspace();
@@ -36,7 +37,7 @@ function WorkspaceHistory({ workspaceId }: { workspaceId: string }) {
       <span className="eyebrow">INCOMING ACTIVITY</span>
       <h1>Event history</h1>
       <p className="mt-3 muted">
-        Durably received webhooks for this workspace. Delivery is not enabled yet.
+        Durably received webhooks for this workspace. Open an event to inspect its deliveries.
       </p>
       <div className="mt-7 flex flex-wrap items-end gap-4">
         <div className="min-w-0 flex-1">
@@ -220,10 +221,6 @@ function WorkspaceEvent({ workspaceId, eventId }: { workspaceId: string; eventId
               {event.hasIdempotencyKey ? 'Sender key recorded as a hash' : 'No sender key'}
             </dd>
           </div>
-          <div>
-            <dt className="muted">Delivery</dt>
-            <dd className="mt-1">Not enabled in this phase</dd>
-          </div>
         </dl>
         <Link
           href={`/endpoints/${event.endpointId}`}
@@ -232,6 +229,7 @@ function WorkspaceEvent({ workspaceId, eventId }: { workspaceId: string; eventId
           View endpoint →
         </Link>
       </section>
+      <DeliveryHistory workspaceId={workspaceId} eventId={eventId} />
       <section className="panel mt-6">
         <h2>{event.bodyText === null ? 'Payload (base64)' : 'Original payload'}</h2>
         <p className="mt-2 text-xs muted">

@@ -101,16 +101,21 @@ describe('event history UI', () => {
     const body = '<img src=x onerror="alert(1)"><script>evil()</script>';
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            ...event,
-            bodyText: body,
-            bodyBase64: '',
-            bodySha256: 'abc',
-            headers: { authorization: '[REDACTED]' },
-          }),
-        ),
+      vi.fn(
+        async (path: string) =>
+          new Response(
+            JSON.stringify(
+              path.includes('/deliveries?')
+                ? { deliveryEnabled: false, items: [], nextCursor: null }
+                : {
+                    ...event,
+                    bodyText: body,
+                    bodyBase64: '',
+                    bodySha256: 'abc',
+                    headers: { authorization: '[REDACTED]' },
+                  },
+            ),
+          ),
       ),
     );
     const view = render(
@@ -121,22 +126,27 @@ describe('event history UI', () => {
     expect((await screen.findByTestId('event-payload')).textContent).toBe(body);
     expect(view.container.querySelector('img, script')).toBeNull();
     expect(screen.getByText(/\[REDACTED\]/)).toBeTruthy();
-    expect(screen.getByText('Not enabled in this phase')).toBeTruthy();
+    expect(await screen.findByText(/Delivery was disabled when this event/)).toBeTruthy();
   });
   it('displays binary payloads as base64', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            ...event,
-            bodyFormat: 'BINARY',
-            bodyText: null,
-            bodyBase64: '/wA=',
-            bodySha256: 'abc',
-            headers: {},
-          }),
-        ),
+      vi.fn(
+        async (path: string) =>
+          new Response(
+            JSON.stringify(
+              path.includes('/deliveries?')
+                ? { deliveryEnabled: false, items: [], nextCursor: null }
+                : {
+                    ...event,
+                    bodyFormat: 'BINARY',
+                    bodyText: null,
+                    bodyBase64: '/wA=',
+                    bodySha256: 'abc',
+                    headers: {},
+                  },
+            ),
+          ),
       ),
     );
     render(

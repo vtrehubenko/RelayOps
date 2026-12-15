@@ -13,8 +13,8 @@ function ConfigurationNotice() {
   return (
     <p className="mt-5 rounded-lg border border-indigo-400/20 bg-indigo-400/5 p-4 text-sm text-indigo-200">
       Active endpoints accept webhook events now. A configured secret requires an
-      X-Hub-Signature-256 HMAC-SHA256 signature. Events are stored for inspection; delivery is not
-      enabled yet.
+      X-Hub-Signature-256 HMAC-SHA256 signature. Events are stored for inspection. When delivery is
+      enabled, new events are forwarded to active destinations by the delivery worker.
     </p>
   );
 }
