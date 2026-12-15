@@ -5,7 +5,7 @@
 RelayOps is a developer-oriented SaaS for webhook delivery, monitoring, and debugging.
 The current implementation provides authentication, isolated team workspaces, and
 webhook endpoint/destination configuration, durable webhook ingestion, asynchronous HTTPS
-delivery, and event/attempt history. Automatic retries and analytics are future phases; no mock metrics
+delivery, automatic retries, manual replay and event/attempt history. Analytics are deferred; no mock metrics
 are shown. See [the roadmap](docs/ROADMAP.md).
 
 ## Architecture
@@ -80,6 +80,12 @@ Redis namespace, and enabled setting. Stop the worker with Ctrl+C; it finishes a
 requests before exiting. Rebuild and restart it after worker code changes. See
 [delivery operations and guarantees](docs/delivery.md).
 
+On upgrade, stop the old worker, apply committed migrations with `pnpm db:deploy`, then
+rebuild and restart both processes. Optional settings in `apps/api/.env`:
+
+- `DELIVERY_MAX_ATTEMPTS=5` (1–20 including the first attempt, captured on ingestion or replay).
+- `DELIVERY_CONCURRENCY=1` (1–32 simultaneous jobs per worker process).
+
 - Application: <http://localhost:3000>
 - Health: <http://localhost:3001/health>
 - Swagger: <http://localhost:3001/docs>
@@ -146,8 +152,15 @@ Delivery API (workspace members only):
 - `GET /workspaces/:workspaceId/events/:eventId/deliveries` — cursor pagination, maximum 100.
 - `GET /workspaces/:workspaceId/deliveries/:deliveryId` — status and latest 100 attempts.
 
-The event details page provides separate refresh controls for deliveries and attempts.
-Retryable failures are classified but remain failed until retry policy is implemented in Phase 5.
+In Events, filter by **Failed or dead-lettered** and open an event to inspect its deliveries.
+Owners can confirm a replay of a failed delivery to the **original URL** or cancel pending
+and scheduled work. Both actions use the total attempt count shown on the delivery:
+
+- `POST /workspaces/:workspaceId/deliveries/:deliveryId/replay`
+- `POST /workspaces/:workspaceId/deliveries/:deliveryId/cancel`
+
+Send JSON `{"attemptCount": 1}` with the current count, session and trusted client headers.
+See [retry and cancellation rules](docs/delivery.md#retry-policy).
 
 For an active endpoint **without a signing secret**, copy its URL and send a local test:
 
@@ -243,5 +256,5 @@ CI installs locked dependencies, starts Compose, validates/applies migrations, c
 formatting/lint/types, runs unit/component and database integration tests, builds, and
 runs HTTP smoke tests. Deployment and pushing code require explicit owner permission.
 
-Next: Phase 5, automatic retry policy, exponential backoff, dead-letter handling and replay.
+Next: Phase 6, the core frontend dashboard.
 Production also needs queue/event retention, storage quotas, readiness and deployment hardening.

@@ -1,4 +1,4 @@
-# Asynchronous delivery (Phase 4)
+# Asynchronous delivery (Phases 4–5)
 
 ## Activation and snapshots
 
@@ -26,7 +26,7 @@ it recoverable; a crash between publication and marking may repeat publication s
 PostgreSQL is the delivery state authority. Before network activity, a transaction claims
 the delivery with a token/lease and creates a numbered attempt. Terminal deliveries are
 never resent by duplicate jobs. Expired claims record the earlier unfinished attempt as
-INTERRUPTED; a new attempt may send again. Completion updates require the matching token,
+INTERRUPTED; a new attempt may send again if budget remains. Completion updates require the matching token,
 preventing an old worker from overwriting a newer attempt's state. A reconciliation scan
 re-publishes nonterminal work after missing/failed Redis jobs or expired processing leases.
 
@@ -58,16 +58,54 @@ headers arrive. The absolute timeout includes DNS, connection, TLS and response 
 
 ## State and classification
 
-Phase 4 transitions PENDING → PROCESSING → SUCCEEDED or FAILED. Any 2xx is success.
+The worker claims PENDING → PROCESSING. Any 2xx is SUCCEEDED.
 408, 425, 429, 5xx, network/DNS failures and timeouts are classified retryable; other HTTP
 statuses, TLS validation failures, blocked addresses and inactive targets are not.
 Status code, duration, classification and attempt timestamps are persisted. Response
 bodies and low-level errors containing destination details are not logged.
 
-Retryable is a classification, not a scheduled retry. HTTP failures remain FAILED in
-Phase 4. RETRY_SCHEDULED and DEAD_LETTERED are modeled for Phase 5, which will implement
-backoff, Retry-After, retry limits, replay and advanced cancellation. Crash/publication
-recovery is distinct from retrying a completed failed HTTP request.
+## Retry policy
+
+The API snapshots `DELIVERY_MAX_ATTEMPTS` (1–20, default 5) per delivery run, including
+the initial send. Existing deliveries default to five; historical failures stay terminal.
+The worker limits parallel jobs per process with `DELIVERY_CONCURRENCY` (1–32, default 1).
+Multiple workers multiply capacity; there is no shared destination rate limit.
+
+- Permanent failures, including malformed HTTP responses, end as FAILED. A transient
+  failure with remaining budget sets RETRY_SCHEDULED and persists `nextAttemptAt` in
+  the same transaction that finishes the attempt.
+- For failed attempt n (starting at 1), choose a random delay between 50% and 100% of
+  min(15 minutes, 2 seconds × 2^(n−1)). The first two windows are 1–2 and 2–4 seconds.
+  A valid Retry-After on a retryable response (integer seconds or IMF-fixdate in GMT)
+  sets a minimum wait. Invalid or past values do not shorten backoff.
+- Exhaustion or a requested delay above 24 hours leads to DEAD_LETTERED. These rows
+  form the durable dead-letter queue in PostgreSQL. There is no second Redis copy.
+  Neither terminal state is automatically rescheduled. Interrupted attempts count toward
+  the limit; expired leases can be reclaimed immediately if the budget allows.
+- Reconciliation promotes only due rows to PENDING, clears the publication timestamp
+  and uses the normal recoverable queue path. No timer or delayed Redis job is needed
+  per retry. The worker polls about once a second; load can delay the next attempt.
+  Early or stale jobs cannot claim scheduled or cancelled work.
+
+## Inspection, cancellation and replay
+
+Members can filter events with `GET /workspaces/:workspaceId/events?failedOnly=true`
+for current FAILED or DEAD_LETTERED deliveries. Read summaries expose `nextAttemptAt`,
+`cycleAttempts`, `maxAttempts` and lifetime `attemptCount`. The latter remains monotonic.
+
+Only workspace owners may POST to `/workspaces/:workspaceId/deliveries/:deliveryId/replay`
+or `/workspaces/:workspaceId/deliveries/:deliveryId/cancel`. Send a trusted Origin,
+`X-RelayOps-Client: web`, session cookie and JSON `{"attemptCount": N}` where N is the
+observed lifetime count. A conditional update checks workspace, count and status. Success
+returns 204; conflicts return 409. An unrelated workspace cannot act on a delivery.
+
+- Replay accepts FAILED or DEAD_LETTERED with delivery enabled and both targets active.
+  It schedules PENDING with a fresh budget, retaining previous attempts, original URL,
+  payload and delivery ID. The first new attempt is marked manual. A receiver may already
+  have accepted the original; use the same idempotency key for deduplication.
+- Cancel accepts PENDING or RETRY_SCHEDULED only, even when new deliveries are disabled.
+  CANCELLED is final. A queued job may still be dequeued but cannot send. If a worker
+  claims first, cancellation fails. In-flight requests cannot be recalled.
 
 ## Read API
 

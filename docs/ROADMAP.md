@@ -7,7 +7,8 @@
 - Phase 2: implemented and verified. Design and API: [endpoints.md](endpoints.md). Results: [phase-2-verification.md](phase-2-verification.md). Phases 1–2 were pushed through commit `03a6c6b`; [hosted CI](https://github.com/vtrehubenko/RelayOps/actions/runs/49030249885) passed.
 - Phase 3: implemented and verified locally. Design: [ingestion.md](ingestion.md). Results and limitations: [phase-3-verification.md](phase-3-verification.md). Phase 3 commits remain local; hosted CI has not run for them.
 - Phase 4: implemented and verified locally. Outbound delivery is opt-in. Design: [delivery.md](delivery.md). Results and limitations: [phase-4-verification.md](phase-4-verification.md).
-- Phases 5–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 5: implemented and verified locally. See [retry policy and owner actions](delivery.md#retry-policy) and [verification results](phase-5-verification.md).
+- Phases 6–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 
@@ -256,7 +257,7 @@ idempotency policy.
 
 ### Phase 4 — Event delivery and background processing
 
-Status: implemented and verified locally. Automatic retries and replay remain Phase 5.
+Status: implemented and verified locally. Phase 5 adds automatic retries and replay.
 
 Implement:
 
@@ -297,6 +298,8 @@ A stored event is delivered asynchronously to its configured
 destination, and every delivery attempt is recorded.
 
 ### Phase 5 — Retry mechanisms and reliability
+
+Status: implemented and verified locally. Failed events are accessible in the existing event history.
 
 Implement:
 

@@ -50,8 +50,9 @@ the connection-time restrictions enforced by the delivery worker.
 The delivery worker runs as a separate Nest application context from the same API package.
 Its outbox dispatcher and reconciliation loop publish ID-only BullMQ jobs. PostgreSQL
 claims and completion tokens protect state against duplicate jobs and stale workers;
-at-least-once recovery may resend an interrupted request. HTTP failures are terminal in
-Phase 4, even when classified retryable. See [delivery design](delivery.md). Nest's Socket.IO
+at-least-once recovery may resend an interrupted request. PostgreSQL owns retry deadlines,
+attempt budgets and dead letters. BullMQ carries runnable delivery IDs, with one job
+attempt per publication. See [delivery design](delivery.md). Nest's Socket.IO
 packages remain extension points; no real-time gateway is exposed yet.
 
 ## Infrastructure and toolchain
