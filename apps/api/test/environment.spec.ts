@@ -21,6 +21,11 @@ describe('environment validation', () => {
     { DELIVERY_MAX_ATTEMPTS: 21 },
     { DELIVERY_CONCURRENCY: 1.5 },
     { DELIVERY_CONCURRENCY: 33 },
+    { DELIVERY_ALLOWED_HOSTS: '*.example.com' },
+    { DELIVERY_ALLOWED_HOSTS: 'https://example.com' },
+    { PAYLOAD_RETENTION_DAYS: 0 },
+    { PAYLOAD_RETENTION_DAYS: 366 },
+    { ALLOW_REGISTRATION: 'yes' },
     { WEBHOOK_INGESTION_ORIGIN: 'https://example.com/ingest' },
     {
       NODE_ENV: 'production',
@@ -38,8 +43,31 @@ describe('environment validation', () => {
         WEB_ORIGIN: 'https://relay.example.com',
         WEBHOOK_INGESTION_ORIGIN: 'https://api.example.com',
         SECRETS_ENCRYPTION_KEY: 'ab'.repeat(32),
+        PAYLOAD_RETENTION_DAYS: '30',
       }).NODE_ENV,
     ).toBe('production');
+  });
+  it('requires explicit production retention, key and outbound host configuration', () => {
+    const prod = {
+      ...valid,
+      NODE_ENV: 'production',
+      WEB_ORIGIN: 'https://web.example.com',
+      WEBHOOK_INGESTION_ORIGIN: 'https://api.example.com',
+    };
+    expect(() => validateEnvironment(prod)).toThrow('SECRETS_ENCRYPTION_KEY');
+    const signed = { ...prod, SECRETS_ENCRYPTION_KEY: 'ab'.repeat(32) };
+    expect(() => validateEnvironment(signed)).toThrow('PAYLOAD_RETENTION_DAYS');
+    const enabled = { ...signed, PAYLOAD_RETENTION_DAYS: '30', DELIVERY_ENABLED: 'true' };
+    expect(() => validateEnvironment(enabled)).toThrow('DELIVERY_ALLOWED_HOSTS');
+    expect(
+      validateEnvironment({
+        ...enabled,
+        DELIVERY_ALLOWED_HOSTS: 'Hooks.Example.com, hooks.slack.com',
+      }),
+    ).toMatchObject({
+      ALLOW_REGISTRATION: false,
+      DELIVERY_ALLOWED_HOSTS: ['hooks.example.com', 'hooks.slack.com'],
+    });
   });
   it('requires explicit delivery activation and bounds the transport deadline', () => {
     expect(validateEnvironment(valid).DELIVERY_ENABLED).toBe(false);

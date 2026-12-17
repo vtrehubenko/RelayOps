@@ -1,9 +1,26 @@
 import { z } from 'zod';
 
 const port = z.coerce.number().int().min(1).max(65535);
+const host = z
+  .hostname()
+  .max(253)
+  .refine((value) => value.includes('.') && !value.endsWith('.'));
 const environmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: port.default(3001),
+  ALLOW_REGISTRATION: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((value) => (value === undefined ? undefined : value === 'true')),
+  PAYLOAD_RETENTION_DAYS: z.coerce.number().int().min(1).max(365).optional(),
+  DELIVERY_ALLOWED_HOSTS: z
+    .string()
+    .max(4096)
+    .default('')
+    .transform((value) =>
+      value.trim() ? value.split(',').map((name) => name.trim().toLowerCase()) : [],
+    )
+    .pipe(z.array(host).max(100)),
   DELIVERY_ENABLED: z
     .enum(['true', 'false'])
     .default('false')
@@ -24,7 +41,7 @@ const environmentSchema = z.object({
     }, 'Use an HTTP(S) origin without a path')
     .default('http://localhost:3001'),
   WEB_ORIGIN: z
-    .url()
+    .url({ protocol: /^https?$/ })
     .refine(
       (value) => URL.canParse(value) && new URL(value).origin === value,
       'Use an exact origin without a path',
@@ -55,6 +72,17 @@ export function validateEnvironment(config: Record<string, unknown>): Environmen
   if (result.data.NODE_ENV === 'production' && !result.data.WEB_ORIGIN.startsWith('https://')) {
     throw new Error('Invalid environment: WEB_ORIGIN must use HTTPS in production');
   }
+  if (result.data.NODE_ENV === 'production') {
+    if (!result.data.SECRETS_ENCRYPTION_KEY)
+      throw new Error('Invalid environment: SECRETS_ENCRYPTION_KEY is required in production');
+    if (!result.data.PAYLOAD_RETENTION_DAYS)
+      throw new Error('Invalid environment: configure PAYLOAD_RETENTION_DAYS in production');
+    if (result.data.DELIVERY_ENABLED && !result.data.DELIVERY_ALLOWED_HOSTS.length)
+      throw new Error(
+        'Invalid environment: configure DELIVERY_ALLOWED_HOSTS before enabling production delivery',
+      );
+  }
+  result.data.ALLOW_REGISTRATION ??= result.data.NODE_ENV !== 'production';
   if (
     result.data.NODE_ENV === 'production' &&
     !result.data.WEBHOOK_INGESTION_ORIGIN.startsWith('https://')

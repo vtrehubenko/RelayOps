@@ -60,6 +60,8 @@ export class EndpointsService {
     return encryptSecret(value, key, `${workspaceId}:${endpointId}`);
   }
   async create(workspaceId: string, input: EndpointCreateInput) {
+    if (this.config.get('NODE_ENV') === 'production' && !input.signingSecret)
+      throw new BadRequestException('Production endpoints require a signing secret.');
     const id = randomUUID();
     const row = await this.db.webhookEndpoint.create({
       data: {
@@ -88,7 +90,10 @@ export class EndpointsService {
   }
   async update(workspaceId: string, id: string, input: EndpointUpdateInput) {
     const endpoint = await this.details(workspaceId, id);
-    if (endpoint.provider !== 'GENERIC' && input.signingSecret === null)
+    if (
+      (endpoint.provider !== 'GENERIC' || this.config.get('NODE_ENV') === 'production') &&
+      input.signingSecret === null
+    )
       throw new BadRequestException('Provider endpoints require a signing secret.');
     const row = await this.db.webhookEndpoint.update({
       where: { workspaceId_id: { workspaceId, id } },

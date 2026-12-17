@@ -49,7 +49,10 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
   let runtimeStopped = false;
   let liveUrl: string;
   const raw = '{ "event": "delivery.test", "unicode": "Привет" }\n';
-  const policy = new DestinationPolicy({ addresses: async () => [] });
+  const policy = new DestinationPolicy(
+    { addresses: async () => [] },
+    new ConfigService({ DELIVERY_ALLOWED_HOSTS: [] }),
+  );
   beforeAll(async () => {
     const prefix = process.env.REDIS_KEY_PREFIX;
     if (

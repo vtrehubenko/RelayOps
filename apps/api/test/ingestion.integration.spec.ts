@@ -3,6 +3,7 @@ import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import Redis from 'ioredis';
 import { AppModule } from '../src/app.module';
@@ -365,6 +366,18 @@ describe('durable webhook ingestion (real PostgreSQL and Redis)', () => {
     });
     expect(row.signatureVerified).toBe(true);
     expect(JSON.stringify(row.headers)).not.toContain(signed(now));
+  });
+  it('requires valid signatures even for legacy generic endpoints in production', async () => {
+    const config = app.get(ConfigService);
+    const original = config.get('NODE_ENV');
+    try {
+      config.set('NODE_ENV', 'production');
+      await post(raw).expect(401);
+      await post(raw, signedPublicId).expect(401);
+      await post(raw, signedPublicId).set('X-Hub-Signature-256', signature(raw)).expect(202);
+    } finally {
+      config.set('NODE_ENV', original);
+    }
   });
   it('documents public ingestion and authenticated event history', async () => {
     const spec = await request(app.getHttpServer()).get('/docs-json').expect(200);

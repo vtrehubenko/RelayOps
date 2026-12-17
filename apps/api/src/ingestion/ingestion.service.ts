@@ -4,6 +4,7 @@ import {
   ConflictException,
   Injectable,
   ServiceUnavailableException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma, type WebhookEndpoint } from '@prisma/client';
@@ -27,6 +28,8 @@ export class IngestionService {
     rawBody: Buffer,
     headers: IncomingHttpHeaders,
   ): Promise<IngestionReceipt> {
+    if (this.config.get('NODE_ENV') === 'production' && !endpoint.signingSecretCiphertext)
+      throw new UnauthorizedException('Signed webhooks are required.');
     let secret: string | undefined;
     if (endpoint.signingSecretCiphertext) {
       try {
@@ -54,9 +57,12 @@ export class IngestionService {
         const targets = deliveryEligible
           ? await tx.destination.findMany({
               where: { workspaceId: endpoint.workspaceId, endpointId: endpoint.id, isActive: true },
+              take: 51,
               select: { id: true, name: true, url: true },
             })
           : [];
+        if (targets.length > 50)
+          throw new ServiceUnavailableException('Too many active destinations.');
         return tx.webhookEvent.create({
           data: {
             workspaceId: endpoint.workspaceId,
@@ -85,6 +91,7 @@ export class IngestionService {
       this.live.publish(endpoint.workspaceId, 'event', event.id);
       return { eventId: event.id, duplicate: false };
     } catch (error) {
+      if (error instanceof ServiceUnavailableException) throw error;
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002' &&

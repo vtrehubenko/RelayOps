@@ -12,9 +12,9 @@ import { api } from '../lib/api';
 function ConfigurationNotice() {
   return (
     <p className="mt-5 rounded-lg border border-indigo-400/20 bg-indigo-400/5 p-4 text-sm text-indigo-200">
-      GitHub and Stripe endpoints verify provider signatures. Generic endpoints optionally verify
-      X-Hub-Signature-256. Events are stored for inspection. When delivery is enabled, new events
-      are forwarded to active destinations by the delivery worker.
+      Production requires a signing secret for every endpoint. Generic and GitHub endpoints use
+      X-Hub-Signature-256. Stripe uses Stripe-Signature. When delivery is enabled, new events are
+      forwarded to active destinations by the delivery worker.
     </p>
   );
 }

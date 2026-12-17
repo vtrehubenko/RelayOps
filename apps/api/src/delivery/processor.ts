@@ -88,7 +88,10 @@ export class DeliveryProcessor {
       return;
     }
     const result: DeliveryResult =
-      !row.destination.isActive || !row.event.endpoint.isActive
+      !row.destination.isActive ||
+      !row.event.endpoint.isActive ||
+      row.event.payloadPurgedAt ||
+      (this.config.get('NODE_ENV') === 'production' && !row.event.signatureVerified)
         ? { statusCode: null, durationMs: 0, errorCode: 'INACTIVE_TARGET', retryable: false }
         : await this.http.send({
             url: row.url,

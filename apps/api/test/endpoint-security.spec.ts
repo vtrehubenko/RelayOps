@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { ConfigService } from '@nestjs/config';
 import { DestinationPolicy } from '../src/endpoints/destination-policy';
 import { encryptSecret, decryptSecret } from '../src/endpoints/secret-cipher';
 
@@ -26,8 +27,33 @@ describe('signing secret encryption', () => {
 
 describe('destination URL policy', () => {
   const addresses = jest.fn<Promise<string[]>, [string]>();
-  const policy = new DestinationPolicy({ addresses });
+  const policy = new DestinationPolicy(
+    { addresses },
+    new ConfigService({ DELIVERY_ALLOWED_HOSTS: [] }),
+  );
   beforeEach(() => addresses.mockReset());
+  it('blocks every host when the production allowlist is empty', async () => {
+    const restricted = new DestinationPolicy(
+      { addresses },
+      new ConfigService({ NODE_ENV: 'production', DELIVERY_ALLOWED_HOSTS: [] }),
+    );
+    await expect(restricted.resolve('https://hooks.example.com')).rejects.toThrow('not allowed');
+    expect(addresses).not.toHaveBeenCalled();
+  });
+  it('checks exact host approval before DNS and still requires a public address', async () => {
+    const restricted = new DestinationPolicy(
+      { addresses },
+      new ConfigService({ NODE_ENV: 'production', DELIVERY_ALLOWED_HOSTS: ['hooks.example.com'] }),
+    );
+    await expect(restricted.resolve('https://other.example.com')).rejects.toThrow('not allowed');
+    expect(addresses).not.toHaveBeenCalled();
+    addresses.mockResolvedValue(['10.0.0.1']);
+    await expect(restricted.resolve('https://hooks.example.com')).rejects.toThrow('public IP');
+    addresses.mockResolvedValue(['93.184.215.14']);
+    await expect(restricted.resolve('https://hooks.example.com')).resolves.toMatchObject({
+      address: '93.184.215.14',
+    });
+  });
   it('accepts a public HTTPS hostname without making an HTTP request', async () => {
     addresses.mockResolvedValue(['93.184.215.14', '2606:4700:4700::1111']);
     await expect(policy.validate('https://hooks.example.com/events')).resolves.toBe(

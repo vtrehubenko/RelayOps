@@ -44,7 +44,11 @@ describe('webhook payload security', () => {
       'idempotency-key': 'sensitive-key',
       'x-github-event': 'push',
       'user-agent': 'a'.repeat(1000),
+      'x-request-id': 'Bearer private',
+      'content-type': 'application/json; token=private',
     });
+    expect(headers['x-request-id']).toBe('[REDACTED]');
+    expect(headers['content-type']).toBe('application/json');
     expect(headers['x-github-event']).toBe('push');
     expect(headers['user-agent']).toHaveLength(512);
     for (const key of [

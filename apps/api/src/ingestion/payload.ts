@@ -48,13 +48,19 @@ const allowedHeaders = new Set([
   'x-event-type',
   'x-request-id',
 ]);
+const credential =
+  /\b(?:bearer|basic)\s|ro_[a-f0-9]{64}|whsec_|https:\/\/hooks\.slack\.com\/services\//i;
 export function captureHeaders(headers: IncomingHttpHeaders): Record<string, string> {
   return Object.fromEntries(
     Object.entries(headers)
       .slice(0, 48)
-      .map(([name, value]) => [
-        name.slice(0, 64),
-        allowedHeaders.has(name) ? String(value ?? '').slice(0, 512) : '[REDACTED]',
-      ]),
+      .map(([name, value]) => {
+        const text = String(value ?? '');
+        const safe = name === 'content-type' ? text.split(';')[0]!.trim() : text;
+        return [
+          name.slice(0, 64),
+          allowedHeaders.has(name) && !credential.test(safe) ? safe.slice(0, 512) : '[REDACTED]',
+        ];
+      }),
   );
 }

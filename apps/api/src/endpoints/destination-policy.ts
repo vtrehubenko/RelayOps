@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { Resolver } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import * as ipaddr from 'ipaddr.js';
@@ -27,7 +28,10 @@ export class PublicDnsResolver {
 
 @Injectable()
 export class DestinationPolicy {
-  constructor(private readonly dns: PublicDnsResolver) {}
+  constructor(
+    private readonly dns: PublicDnsResolver,
+    private readonly config: ConfigService,
+  ) {}
   async validate(value: string): Promise<string> {
     try {
       return (await this.resolve(value)).url.toString();
@@ -42,6 +46,12 @@ export class DestinationPolicy {
     if (!parsed.success)
       throw new DestinationPolicyError('INVALID_URL', 'Use a public HTTPS destination URL.');
     const url = new URL(parsed.data);
+    const hosts = this.config.get<string[]>('DELIVERY_ALLOWED_HOSTS') ?? [];
+    if (
+      (hosts.length || this.config.get('NODE_ENV') === 'production') &&
+      !hosts.includes(url.hostname)
+    )
+      throw new DestinationPolicyError('UNSAFE_ADDRESS', 'Destination host is not allowed.');
     const hostname = url.hostname.replace(/^\[|\]$/g, '');
     let addresses: string[];
     try {
@@ -55,7 +65,12 @@ export class DestinationPolicy {
     if (
       !addresses.length ||
       addresses.some((address) => {
-        if (!ipaddr.isValid(address)) return true;
+        if (!isIP(address) || address.includes('%')) return true;
+        if (
+          isIP(address) === 6 &&
+          !ipaddr.IPv6.parse(address).match(ipaddr.IPv6.parse('2000::'), 3)
+        )
+          return true;
         // IPv4-mapped IPv6, transitional, local, multicast and reserved ranges are denied.
         return ipaddr.parse(address).range() !== 'unicast';
       })

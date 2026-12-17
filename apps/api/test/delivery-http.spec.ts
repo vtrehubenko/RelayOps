@@ -1,10 +1,12 @@
+import { ConfigService } from '@nestjs/config';
 import { DestinationPolicy, DestinationPolicyError } from '../src/endpoints/destination-policy';
 import { DeliveryHttpClient, classifyStatus } from '../src/delivery/http-client';
 import { httpsReceiver } from './helpers/https-receiver';
 
 describe('bounded HTTPS delivery', () => {
   let receiver: Awaited<ReturnType<typeof httpsReceiver>>;
-  const policy = new DestinationPolicy({ addresses: async () => ['93.184.215.14'] });
+  const config = new ConfigService({ DELIVERY_ALLOWED_HOSTS: [] });
+  const policy = new DestinationPolicy({ addresses: async () => ['93.184.215.14'] }, config);
   const client = new DeliveryHttpClient(policy);
   const body = Buffer.from('{ "unicode": "Привет" }\n');
   const send = (url: string, timeoutMs = 2000) =>
@@ -93,7 +95,7 @@ describe('bounded HTTPS delivery', () => {
   });
   it('blocks private DNS results at send time, even if a URL was previously valid', async () => {
     const dns = { addresses: jest.fn().mockResolvedValue(['93.184.215.14']) };
-    const changing = new DestinationPolicy(dns);
+    const changing = new DestinationPolicy(dns, config);
     await changing.validate('https://hooks.example.com');
     dns.addresses.mockResolvedValue(['127.0.0.1']);
     expect(
