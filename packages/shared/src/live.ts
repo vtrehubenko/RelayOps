@@ -4,7 +4,7 @@ import { z } from 'zod';
 export const liveChangeSchema = z
   .object({
     workspaceId: z.uuid(),
-    type: z.enum(['event', 'delivery', 'configuration']),
+    type: z.enum(['event', 'delivery', 'configuration', 'failure']),
     eventId: z.uuid().optional(),
   })
   .strict();

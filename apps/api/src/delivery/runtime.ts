@@ -4,6 +4,7 @@ import { Worker } from 'bullmq';
 import { z } from 'zod';
 import { DeliveryProcessor } from './processor';
 import { DeliveryDispatcher } from './dispatcher';
+import { SlackDispatcher } from './failure-alerts';
 import { DeliveryQueue, DELIVERY_QUEUE, redisConnection } from './queue';
 
 @Injectable()
@@ -11,6 +12,7 @@ export class DeliveryRuntime {
   private worker?: Worker;
   private timer?: ReturnType<typeof setTimeout>;
   private tick?: Promise<void>;
+  private alertTick?: Promise<void>;
   private stopping = false;
   private stopPromise?: Promise<void>;
   constructor(
@@ -18,6 +20,7 @@ export class DeliveryRuntime {
     private readonly processor: DeliveryProcessor,
     private readonly dispatcher: DeliveryDispatcher,
     private readonly queue: DeliveryQueue,
+    private readonly slack: SlackDispatcher,
   ) {}
   async start(): Promise<void> {
     if (this.config.get<boolean>('DELIVERY_ENABLED') !== true)
@@ -48,6 +51,15 @@ export class DeliveryRuntime {
   }
   private schedule(): void {
     if (this.stopping) return;
+    if (!this.alertTick)
+      this.alertTick = this.slack
+        .dispatchOne()
+        .catch(() => {
+          Logger.warn('Slack alerts temporarily unavailable.');
+        })
+        .finally(() => {
+          this.alertTick = undefined;
+        });
     this.tick = (async () => {
       try {
         for (let i = 0; i < 10 && !this.stopping; i++)
@@ -65,6 +77,7 @@ export class DeliveryRuntime {
       this.stopping = true;
       if (this.timer) clearTimeout(this.timer);
       await this.tick;
+      await this.alertTick;
       await this.worker?.close();
       await this.queue.close();
     })();

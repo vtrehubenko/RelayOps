@@ -13,7 +13,7 @@ const configuration = ['endpoints', 'destinations', 'event', 'analytics'];
 export function LiveMonitor({ workspaceId }: { workspaceId: string }) {
   const client = useQueryClient();
   const [state, setState] = useState<State>('Connecting');
-  const [eventId, notify] = useState<string>();
+  const [notice, notify] = useState<{ eventId: string; failed: boolean }>();
 
   useEffect(() => {
     let stopped = false;
@@ -90,8 +90,8 @@ export function LiveMonitor({ workspaceId }: { workspaceId: string }) {
             attempt = 0;
             setState('Live');
           }
-          if (message.type === 'event' && message.eventId) {
-            notify(message.eventId);
+          if ((message.type === 'event' || message.type === 'failure') && message.eventId) {
+            notify({ eventId: message.eventId, failed: message.type === 'failure' });
             clearTimeout(dismiss);
             dismiss = setTimeout(() => notify(undefined), 6000);
           }
@@ -141,11 +141,12 @@ export function LiveMonitor({ workspaceId }: { workspaceId: string }) {
         {state}
       </span>
       <div aria-live="polite">
-        {eventId && (
+        {notice && (
           <div className="live-toast">
-            <Icon name="inbox" />
-            <Link href={'/events/' + eventId} onClick={() => notify(undefined)}>
-              New event received <span className="accent">View event →</span>
+            <Icon name={notice.failed ? 'alert' : 'inbox'} />
+            <Link href={'/events/' + notice.eventId} onClick={() => notify(undefined)}>
+              {notice.failed ? 'Delivery failed' : 'New event received'}{' '}
+              <span className="accent">View event →</span>
             </Link>
             <button aria-label="Dismiss event notification" onClick={() => notify(undefined)}>
               ×

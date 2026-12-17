@@ -9,6 +9,7 @@ import { DeliveryProcessor } from './processor';
 import { DeliveryQueue } from './queue';
 import { DeliveryDispatcher } from './dispatcher';
 import { DeliveryRuntime } from './runtime';
+import { SlackDispatcher } from './failure-alerts';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { DeliveryRuntime } from './runtime';
     DeliveryQueue,
     DeliveryDispatcher,
     DeliveryRuntime,
+    SlackDispatcher,
   ],
 })
 export class DeliveryWorkerModule {}

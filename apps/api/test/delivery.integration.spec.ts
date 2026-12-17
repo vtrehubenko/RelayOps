@@ -12,6 +12,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { DeliveryWorkerModule } from '../src/delivery/worker.module';
 import { DeliveryProcessor } from '../src/delivery/processor';
+import { SlackDispatcher } from '../src/delivery/failure-alerts';
 import { DeliveryQueue, DELIVERY_QUEUE, redisConnection } from '../src/delivery/queue';
 import { DeliveryDispatcher } from '../src/delivery/dispatcher';
 import { DeliveryRuntime } from '../src/delivery/runtime';
@@ -579,6 +580,85 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
     await get('&endpointId=invalid').expect(400);
     await get('&workspaceId=' + otherWorkspaceId).expect(400);
     await get('&from=2024-01-01').expect(400);
+  });
+  it('schedules Slack only on terminal failure, retries independently and respects disconnection', async () => {
+    const settings = (body: object) =>
+      request(app.getHttpServer())
+        .patch('/workspaces/' + workspaceId + '/notifications')
+        .set('Cookie', owner)
+        .set('Origin', 'http://localhost:3000')
+        .set('X-RelayOps-Client', 'web')
+        .send(body)
+        .expect(200);
+    const hook = 'https://hooks.slack.com/services/example/team/' + randomUUID();
+    const dispatch = app.get(SlackDispatcher);
+    const send = jest
+      .spyOn(app.get(DeliveryHttpClient), 'send')
+      .mockResolvedValue({
+        statusCode: 400,
+        durationMs: 3,
+        retryable: false,
+        errorCode: 'HTTP_ERROR',
+      });
+    const publish = jest.spyOn(app.get(LiveBus), 'publish');
+    try {
+      await settings({ inApp: false, slackWebhook: hook });
+      const endpoint = await source(['/first', '/second', '/third']);
+      const event = await receivedEvent(endpoint.publicId);
+      const [a, b, c] = event.deliveries;
+      send.mockResolvedValueOnce({
+        statusCode: 503,
+        durationMs: 3,
+        retryable: true,
+        errorCode: 'HTTP_ERROR',
+      });
+      await processor.process(a!.id);
+      expect(await db.slackAlert.count({ where: { workspaceId } })).toBe(0);
+      await processor.process(b!.id);
+      await processor.process(b!.id);
+      expect(publish).not.toHaveBeenCalledWith(workspaceId, 'failure', event.id);
+      expect(await db.slackAlert.count({ where: { workspaceId } })).toBe(1);
+      send.mockClear();
+      send.mockResolvedValueOnce({
+        statusCode: 429,
+        durationMs: 1,
+        retryable: true,
+        errorCode: 'HTTP_ERROR',
+      });
+      await Promise.all([dispatch.dispatchOne(), dispatch.dispatchOne()]);
+      expect(send).toHaveBeenCalledTimes(1);
+      const payload = send.mock.calls[0]![0];
+      expect(payload.url).toBe(hook);
+      expect(payload.body.toString()).toContain(b!.id);
+      expect(payload.body.toString()).not.toContain('delivery.test');
+      expect(payload.body.toString()).not.toContain(hook);
+      const entry = await db.slackAlert.findFirstOrThrow({ where: { workspaceId } });
+      expect(entry.tries).toBe(1);
+      expect(entry.dueAt!.getTime()).toBeGreaterThan(Date.now());
+      await db.slackAlert.update({ where: { id: entry.id }, data: { dueAt: new Date(0) } });
+      send.mockResolvedValueOnce({
+        statusCode: 200,
+        durationMs: 1,
+        retryable: false,
+        errorCode: null,
+      });
+      await dispatch.dispatchOne();
+      expect(
+        (await db.slackAlert.findUniqueOrThrow({ where: { id: entry.id } })).sentAt,
+      ).not.toBeNull();
+      await settings({ inApp: true });
+      await processor.process(c!.id);
+      expect(publish).toHaveBeenCalledWith(workspaceId, 'failure', event.id);
+      await settings({ slackWebhook: null });
+      send.mockClear();
+      await dispatch.dispatchOne();
+      expect(send).not.toHaveBeenCalled();
+      expect(await db.delivery.count({ where: { workspaceId, status: 'FAILED' } })).toBe(2);
+    } finally {
+      send.mockRestore();
+      publish.mockRestore();
+      await db.notificationSettings.deleteMany({ where: { workspaceId } });
+    }
   });
   it('computes workspace totals, filters activity and isolates related directories', async () => {
     const get = (path: string, session = cookie, tenant = workspaceId) =>

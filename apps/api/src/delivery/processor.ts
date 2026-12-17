@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { PrismaService } from '../database/prisma.service';
 import { DeliveryHttpClient, type DeliveryResult } from './http-client';
 import { outcome } from './retry-policy';
+import { recordFailure } from './failure-alerts';
 
 @Injectable()
 export class DeliveryProcessor {
@@ -63,7 +64,8 @@ export class DeliveryProcessor {
           where: { id },
           data: { status: 'DEAD_LETTERED', finishedAt: now, claimToken: null, leaseUntil: null },
         });
-        return { row, attempt: null };
+        const notify = await recordFailure(tx, row.workspaceId, id, row.attemptCount);
+        return { row, attempt: null, notify };
       }
       const number = row.attemptCount + 1;
       await tx.delivery.update({ where: { id }, data: { attemptCount: number } });
@@ -81,7 +83,10 @@ export class DeliveryProcessor {
     if (!claimed) return;
     const { row, attempt } = claimed;
     this.live.publish(row.workspaceId, 'delivery');
-    if (!attempt) return;
+    if (!attempt) {
+      if (claimed.notify) this.live.publish(row.workspaceId, 'failure', row.eventId);
+      return;
+    }
     const result: DeliveryResult =
       !row.destination.isActive || !row.event.endpoint.isActive
         ? { statusCode: null, durationMs: 0, errorCode: 'INACTIVE_TARGET', retryable: false }
@@ -95,16 +100,17 @@ export class DeliveryProcessor {
           });
     const finished = await this.db.$transaction(async (tx) => {
       const finishedAt = new Date();
+      const state = outcome(result, attempt.number - row.replayOffset, row.maxAttempts, finishedAt);
       const updated = await tx.delivery.updateMany({
         where: { id, status: 'PROCESSING', claimToken: token },
         data: {
-          ...outcome(result, attempt.number - row.replayOffset, row.maxAttempts, finishedAt),
+          ...state,
           leaseUntil: null,
           claimToken: null,
         },
       });
       if (!updated.count) return;
-      return tx.deliveryAttempt.update({
+      await tx.deliveryAttempt.update({
         where: { id: attempt.id },
         data: {
           statusCode: result.statusCode,
@@ -114,7 +120,11 @@ export class DeliveryProcessor {
           finishedAt,
         },
       });
+      if (state.status === 'FAILED' || state.status === 'DEAD_LETTERED')
+        return recordFailure(tx, row.workspaceId, id, attempt.number);
+      return false;
     });
-    if (finished) this.live.publish(row.workspaceId, 'delivery');
+    if (finished !== undefined) this.live.publish(row.workspaceId, 'delivery');
+    if (finished) this.live.publish(row.workspaceId, 'failure', row.eventId);
   }
 }

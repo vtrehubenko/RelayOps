@@ -18,7 +18,11 @@ class Socket {
   close = vi.fn((code = 1006) => this.onclose?.({ code }));
   message(type: string, workspaceId = alpha) {
     this.onmessage?.({
-      data: JSON.stringify({ workspaceId, type, ...(type === 'event' ? { eventId } : {}) }),
+      data: JSON.stringify({
+        workspaceId,
+        type,
+        ...(type === 'event' || type === 'failure' ? { eventId } : {}),
+      }),
     });
   }
 }
@@ -84,6 +88,10 @@ describe('live workspace subscriptions', () => {
     expect(client.getQueryState(['dashboard', beta])?.isInvalidated).toBe(false);
     await advance(6100);
     expect(screen.queryByRole('link')).toBeNull();
+    act(() => socket.message('failure'));
+    expect(screen.getByRole('link', { name: /Delivery failed/ }).getAttribute('href')).toBe(
+      '/events/' + eventId,
+    );
   });
   it('reconnects, reconciles missed changes and discards old workspace listeners', async () => {
     const { change, unmount, read } = mount();
