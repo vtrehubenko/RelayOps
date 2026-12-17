@@ -53,6 +53,7 @@ model ApiKey {
   name        String    @db.VarChar(80)
   tokenHash   String    @unique @db.Char(64)
   scopes      String[]
+  expiresAt   DateTime?
   createdAt   DateTime  @default(now())
   revokedAt   DateTime?
   workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
@@ -121,6 +122,7 @@ model WebhookEvent {
   contentType        String            @db.VarChar(256)
   bodyFormat         WebhookBodyFormat
   rawBody            Bytes
+  payloadPurgedAt    DateTime?
   bodySize           Int
   bodySha256         String            @db.Char(64)
   headers            Json
@@ -132,6 +134,7 @@ model WebhookEvent {
 
   @@unique([workspaceId, endpointId, id])
   @@unique([endpointId, idempotencyKeyHash])
+  @@index([payloadPurgedAt, receivedAt])
   @@index([workspaceId, receivedAt, id])
   @@index([workspaceId, endpointId, receivedAt, id])
 }
