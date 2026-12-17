@@ -36,25 +36,70 @@ model Session {
 }
 
 model Workspace {
-  id        String            @id @default(uuid()) @db.Uuid
-  name      String            @db.VarChar(80)
-  slug      String            @unique @db.VarChar(100)
-  createdAt DateTime          @default(now())
-  updatedAt DateTime          @updatedAt
-  members   WorkspaceMember[]
-  endpoints WebhookEndpoint[]
+  id            String                @id @default(uuid()) @db.Uuid
+  name          String                @db.VarChar(80)
+  slug          String                @unique @db.VarChar(100)
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+  members       WorkspaceMember[]
+  endpoints     WebhookEndpoint[]
+  apiKeys       ApiKey[]
+  notifications NotificationSettings?
+}
+
+model ApiKey {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @db.Uuid
+  name        String    @db.VarChar(80)
+  tokenHash   String    @unique @db.Char(64)
+  scopes      String[]
+  createdAt   DateTime  @default(now())
+  revokedAt   DateTime?
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
+}
+
+model NotificationSettings {
+  workspaceId     String    @id @db.Uuid
+  inApp           Boolean   @default(true)
+  slackCiphertext String?
+  slackVersion    String?   @db.Uuid
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+model SlackAlert {
+  id           String    @id @default(uuid()) @db.Uuid
+  workspaceId  String    @db.Uuid
+  deliveryId   String    @db.Uuid
+  attempt      Int
+  slackVersion String    @db.Uuid
+  dueAt        DateTime? @default(now())
+  tries        Int       @default(0)
+  sentAt       DateTime?
+  delivery     Delivery  @relation(fields: [workspaceId, deliveryId], references: [workspaceId, id], onDelete: Cascade)
+
+  @@unique([deliveryId, attempt])
+  @@index([dueAt])
+}
+
+enum WebhookProvider {
+  GENERIC
+  GITHUB
+  STRIPE
 }
 
 model WebhookEndpoint {
-  id                      String         @id @default(uuid()) @db.Uuid
-  workspaceId             String         @db.Uuid
-  name                    String         @db.VarChar(80)
-  publicId                String         @unique @db.VarChar(48)
-  isActive                Boolean        @default(true)
+  provider                WebhookProvider @default(GENERIC)
+  id                      String          @id @default(uuid()) @db.Uuid
+  workspaceId             String          @db.Uuid
+  name                    String          @db.VarChar(80)
+  publicId                String          @unique @db.VarChar(48)
+  isActive                Boolean         @default(true)
   signingSecretCiphertext String?
-  createdAt               DateTime       @default(now())
-  updatedAt               DateTime       @updatedAt
-  workspace               Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  workspace               Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   destinations            Destination[]
   events                  WebhookEvent[]
 
@@ -161,6 +206,7 @@ model Delivery {
   event           WebhookEvent      @relation(fields: [workspaceId, endpointId, eventId], references: [workspaceId, endpointId, id], onDelete: Restrict)
   destination     Destination       @relation(fields: [workspaceId, endpointId, destinationId], references: [workspaceId, endpointId, id], onDelete: Restrict)
   attempts        DeliveryAttempt[]
+  slackAlerts     SlackAlert[]
 
   @@unique([eventId, destinationId])
   @@unique([workspaceId, id])
