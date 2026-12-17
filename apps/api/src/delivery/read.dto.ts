@@ -8,6 +8,8 @@ import type {
 class DeliverySummaryDto implements DeliverySummary {
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) eventId!: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) payloadPurgedAt!:
+    string | null;
   @ApiProperty({ format: 'uuid' }) destinationId!: string;
   @ApiProperty() destinationName!: string;
   @ApiProperty() url!: string;

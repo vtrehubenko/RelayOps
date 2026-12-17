@@ -11,10 +11,12 @@ import type {
 } from '@relayops/shared';
 import { PrismaService } from '../database/prisma.service';
 
-function summary(row: Delivery): DeliverySummary {
+const eventRetention = { select: { payloadPurgedAt: true } } as const;
+function summary(row: Delivery & { event: { payloadPurgedAt: Date | null } }): DeliverySummary {
   return {
     id: row.id,
     eventId: row.eventId,
+    payloadPurgedAt: row.event.payloadPurgedAt?.toISOString() ?? null,
     destinationId: row.destinationId,
     destinationName: row.destinationName,
     url: row.url,
@@ -81,6 +83,7 @@ export class DeliveryReadService {
     }
     const rows = await this.db.delivery.findMany({
       where,
+      include: { event: eventRetention },
       orderBy: [{ createdAt: order }, { id: order }],
       take: input.limit + 1,
     });
@@ -93,7 +96,7 @@ export class DeliveryReadService {
   async details(workspaceId: string, id: string): Promise<DeliveryDetails> {
     const row = await this.db.delivery.findFirst({
       where: { workspaceId, id },
-      include: { attempts: { orderBy: { number: 'desc' }, take: 100 } },
+      include: { event: eventRetention, attempts: { orderBy: { number: 'desc' }, take: 100 } },
     });
     if (!row) throw new NotFoundException('Delivery not found.');
     return {

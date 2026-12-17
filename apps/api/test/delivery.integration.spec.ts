@@ -438,6 +438,11 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
       .set('Cookie', cookie)
       .expect(200);
     expect(details.body).toMatchObject({ headers: {}, bodyText: null, bodyBase64: null });
+    const activity = await request(app.getHttpServer())
+      .get('/workspaces/' + workspaceId + '/deliveries?search=' + old.id)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(activity.body.items[0].payloadPurgedAt).toEqual(details.body.payloadPurgedAt);
     await act(old.deliveries[0]!.id, 'replay', 1).expect(409);
   });
   it('filters failures and authorizes one replay per observed failure without losing history', async () => {

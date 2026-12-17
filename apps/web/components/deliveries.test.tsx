@@ -36,6 +36,16 @@ function renderHistory(owner = false) {
   return { ...view, client };
 }
 describe('delivery history UI', () => {
+  it('hides replay for a failed delivery whose payload has expired', async () => {
+    const expired = { ...delivery, payloadPurgedAt: '2026-12-17T00:00:00Z' };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ ...page, items: [expired] }))),
+    );
+    renderHistory(true);
+    await screen.findByText('Payload expired. Replay is unavailable.');
+    expect(screen.queryByRole('button', { name: 'Replay delivery' })).toBeNull();
+  });
   it.each([false, true])(
     'explains empty deliveries with activation %s',
     async (deliveryEnabled) => {

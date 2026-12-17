@@ -39,6 +39,7 @@ export type DeliveryErrorCode =
 export interface DeliverySummary {
   id: string;
   eventId: string;
+  payloadPurgedAt: string | null;
   destinationId: string;
   destinationName: string;
   url: string;

@@ -173,6 +173,8 @@ export function DeliveryAction({
     },
   });
   if (!replay && !['PENDING', 'RETRY_SCHEDULED'].includes(delivery.status)) return null;
+  if (replay && delivery.payloadPurgedAt)
+    return <p className="mt-3 muted">Payload expired. Replay is unavailable.</p>;
   return (
     <div className="mt-3">
       {confirming && (
