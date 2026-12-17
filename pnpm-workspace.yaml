@@ -10,6 +10,7 @@ overrides:
   'test-exclude>minimatch': 11.0.12
   'bullmq>semver': 7.8.6
 allowBuilds:
+  '@parcel/watcher': false
   '@scarf/scarf': false
   msgpackr-extract: false
   '@nestjs/core': true
