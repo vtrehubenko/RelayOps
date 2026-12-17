@@ -68,7 +68,7 @@ export async function checkLive(db, env) {
         email: randomUUID() + '@example.com',
         name: 'Test member',
         passwordHash: 'unusable-test-fixture',
-        memberships: { create: { workspaceId: workspace.id } },
+        memberships: { create: { workspaceId: workspace.id, role: 'OWNER' } },
         sessions: {
           create: {
             tokenHash: createHash('sha256').update(token).digest('hex'),
@@ -127,8 +127,45 @@ export async function checkLive(db, env) {
       { day, events: 1, successful: 0, failed: 0, successRate: null },
     ]);
     assert.equal(report.latency.samples, 0);
+    const keys = origin + '/api/workspaces/' + workspace.id + '/api-keys';
+    const ownerHeaders = {
+      ...headers,
+      Origin: origin,
+      'Content-Type': 'application/json',
+      'X-RelayOps-Client': 'web',
+    };
+    const issue = await fetch(keys, {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: JSON.stringify({ name: 'Temporary client', scopes: ['events:read'] }),
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(issue.status, 201);
+    const key = await issue.json();
+    const list = () =>
+      fetch(origin + '/api/v1/workspaces/' + workspace.id + '/events', {
+        headers: { Authorization: 'Bearer ' + key.token },
+        signal: AbortSignal.timeout(10000),
+      });
+    const result = await list();
+    assert.equal(result.status, 200);
+    const { items } = await result.json();
+    assert.equal(items.length, 1);
+    assert.equal(items[0].id, eventId);
+    assert.equal(
+      'bodyText' in items[0] || 'bodyBase64' in items[0] || 'headers' in items[0],
+      false,
+    );
+    const revoke = await fetch(keys + '/' + key.id + '/revoke', {
+      method: 'POST',
+      headers: ownerHeaders,
+      body: '{}',
+      signal: AbortSignal.timeout(10000),
+    });
+    assert.equal(revoke.status, 204);
+    assert.equal((await list()).status, 401);
     console.log(
-      'Authenticated WebSocket, ingestion, dashboard and analytics passed through Next.js.',
+      'WebSocket, ingestion, analytics, scoped API access and revocation passed through Next.js.',
     );
   } finally {
     socket?.terminate();
