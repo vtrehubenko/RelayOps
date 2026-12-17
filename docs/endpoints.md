@@ -20,10 +20,11 @@ deactivated rather than deleted, preserving stable references for future event h
 
 ## Signing secrets
 
-An optional incoming provider signing secret can be supplied on creation, replaced on
-update, or cleared by sending `null`. Omission preserves the current secret. It is never
-returned by any API; only `hasSigningSecret` is exposed. Ingestion uses the HMAC-SHA256
-`X-Hub-Signature-256` contract; other provider signature schemes are deferred.
+The provider is fixed at creation. Existing endpoints use `GENERIC`. A generic
+signing secret is optional and can be removed with `null`. GitHub and Stripe require
+a secret. A replacement is accepted for all providers. Omission preserves the current
+secret. The API exposes only `hasSigningSecret` and the provider name.
+See [provider signatures and examples](integrations.md).
 
 Secrets are encrypted using Node's AES-256-GCM, with a fresh 12-byte nonce and 16-byte
 authentication tag. Additional authenticated data binds ciphertext to the workspace and

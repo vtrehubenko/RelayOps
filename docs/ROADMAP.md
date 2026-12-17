@@ -1,6 +1,6 @@
 # RelayOps — Master Project Context & Development Roadmap
 
-## Implementation status (2026-12-15)
+## Implementation status (2026-12-17)
 
 - Phase 0: verified. Docker/PostgreSQL/Redis run locally; the original GitHub Actions [CI run](https://github.com/vtrehubenko/RelayOps/actions/runs/48826154050) completed successfully for commit `2620932`.
 - Phase 1: implemented and verified, including database integration and browser flows. Requirements: [PHASE_1.md](PHASE_1.md). Design: [authentication.md](authentication.md). Results and remaining limitations: [phase-1-verification.md](phase-1-verification.md).
@@ -11,7 +11,8 @@
 - Phase 6: implemented and verified locally. See [dashboard metrics, APIs and checks](phase-6-verification.md). Phases 3–6 were pushed through commit `486c441`.
 - Phase 7: implemented locally. See [live monitoring and verification](phase-7-verification.md).
 - Phase 8: implemented locally. See [analytics, report definitions and verification](phase-8-verification.md).
-- Phases 9–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 9: implemented locally. See [integration setup](integrations.md) and [verification](phase-9-verification.md).
+- Phases 10–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 
@@ -419,6 +420,9 @@ Perform aggregations on the backend.
 Use appropriate database indexes and avoid inefficient queries.
 
 ### Phase 9 — Integrations and notifications
+
+Status: implemented locally with workspace-scoped read keys, provider signatures,
+in-app alerts and optional Slack notifications.
 
 Implement:
 

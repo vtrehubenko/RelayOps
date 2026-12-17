@@ -14,18 +14,18 @@ valid scalar JSON. Invalid JSON returns 400. Other media types preserve arbitrar
 UTF-8 data is displayed as text, binary data as base64. Missing Content-Type defaults to
 `application/octet-stream`. No remote URL in a body or header is fetched.
 
-If the endpoint has a signing secret, every request requires
+For signed generic endpoints and GitHub, every request requires
 `X-Hub-Signature-256: sha256=<64 lowercase hex characters>`, computed with HMAC-SHA256
 over the exact body bytes. Verification uses a constant-time comparison before storage
-or duplicate acknowledgement. This format follows [GitHub's signature contract](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries);
-other provider schemes are not implemented. Missing/invalid signatures return 401.
+or duplicate acknowledgement. This format follows [GitHub's signature contract](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries).
+Stripe endpoints require a timestamped `Stripe-Signature` instead. Missing or invalid signatures return 401.
 Unavailable or unreadable encryption keys return 503 and never disable verification.
 Without a configured secret, requests are unsigned and `signatureVerified` is false.
 An ingestion URL is not authentication: configure a secret for untrusted/public traffic.
 
-This signature scheme has no timestamp or freshness window. Replay protection requires
-a stable idempotency key supplied by the sender. Provider-specific event-ID extraction
-and timestamp-based schemes remain future work; no full provider integration is claimed.
+Generic and GitHub signatures have no timestamp or freshness window. GitHub uses
+`X-GitHub-Delivery` for retries. Stripe verifies a five-minute window and takes
+the event ID from the signed body. See [provider examples](integrations.md).
 
 ## Persistence and idempotency
 
@@ -36,7 +36,7 @@ snapshots as Delivery rows when delivery is enabled. A database error
 returns 503 without acknowledging acceptance. Retries after an ambiguous network failure
 are safe when the sender supplies the same idempotency key.
 
-Optional `Idempotency-Key` accepts 1–128 characters from letters, digits, `.`, `_`, `:`,
+For generic sources, optional `Idempotency-Key` accepts 1–128 characters from letters, digits, `.`, `_`, `:`,
 and `-`. Only its SHA-256 hash is stored. A unique constraint scopes it to one endpoint.
 The same key with the same bytes and normalized media type returns 202 with the original
 event ID and `duplicate: true`; no second event/outbox row is created. Different bytes or

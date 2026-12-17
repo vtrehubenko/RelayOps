@@ -98,6 +98,14 @@ edit settings as an owner. Sign out from the user profile dropdown. Login restor
 access to existing workspaces. Workspace selection resets to the first membership
 on a full page reload. No default accounts or seeded passwords are installed.
 
+## Integrations
+
+Open `/integrations` to issue or revoke read-only workspace keys, configure failure
+alerts or connect an optional Slack incoming webhook. Create Generic, GitHub or
+Stripe sources in **Endpoints**. No third-party account is required for local tests.
+See [integration setup and signed examples](docs/integrations.md) for credentials,
+permissions, provider signatures and notification behavior.
+
 ## Analytics
 
 Open `/analytics` to compare daily event volume and delivery success, identify failing
@@ -190,8 +198,8 @@ curl -i "$INGESTION_URL" \
   --data-binary '{"event":"demo.created"}'
 ```
 
-Then refresh Events. Repeating the same request returns the same event ID. Signed
-endpoints require `X-Hub-Signature-256: sha256=<HMAC-SHA256 hex over the exact body>`.
+Then open Events. Repeating the same request returns the same event ID. Signed
+generic endpoints require `X-Hub-Signature-256: sha256=<HMAC-SHA256 hex over the exact body>`.
 Ingestion uses the API origin directly and is the only POST route exempt from management
 CSRF checks. Configure a signing secret before accepting untrusted/public traffic.
 
@@ -279,5 +287,5 @@ For live updates, open the exact origin configured in `WEB_ORIGIN` (normally
 `http://localhost:3000`). Allow WebSocket upgrades on `/api/live/:workspaceId` when
 using a reverse proxy. See [live monitoring and local checks](docs/phase-7-verification.md).
 
-Next: Phase 9, integrations and notifications.
+Next: Phase 10, security and production hardening.
 Production also needs queue/event retention, storage quotas, readiness and deployment hardening.
