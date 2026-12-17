@@ -257,6 +257,7 @@ describe('endpoint configuration and tenant isolation (real PostgreSQL)', () => 
     const id = issued.body.id as string;
     expect(token).toMatch(/^ro_[a-f0-9]{64}$/);
     expect(issued.body.tokenHash).toBeUndefined();
+    expect(Date.parse(issued.body.expiresAt) - Date.now()).toBeGreaterThan(89 * 86400000);
     const stored = await db.apiKey.findUniqueOrThrow({ where: { id } });
     expect(stored.tokenHash).toBe(tokenHash(token));
     const list = await send('get', path).expect(200);
@@ -290,6 +291,11 @@ describe('endpoint configuration and tenant isolation (real PostgreSQL)', () => 
       second.body.token as string,
     ).expect(200);
     await reports('events', workspaceId, second.body.token as string).expect(403);
+    await db.apiKey.update({
+      where: { id: second.body.id as string },
+      data: { expiresAt: new Date(0) },
+    });
+    await reports('deliveries', workspaceId, second.body.token as string).expect(401);
   });
   it('validates provider secrets and requires owners for encrypted notification preferences', async () => {
     await send('post', base()).send({ provider: 'STRIPE', name: 'Stripe' }).expect(400);

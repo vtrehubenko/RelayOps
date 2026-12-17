@@ -30,9 +30,14 @@ export class ApiKeyGuard implements CanActivate {
     if (!token) throw new UnauthorizedException('API key required.');
     const key = await this.db.apiKey.findUnique({
       where: { tokenHash: tokenHash(token) },
-      select: { id: true, workspaceId: true, scopes: true, revokedAt: true },
+      select: { id: true, workspaceId: true, scopes: true, revokedAt: true, expiresAt: true },
     });
-    if (!key || key.revokedAt || key.workspaceId !== req.params.workspaceId)
+    if (
+      !key ||
+      key.revokedAt ||
+      (key.expiresAt && key.expiresAt <= new Date()) ||
+      key.workspaceId !== req.params.workspaceId
+    )
       throw new UnauthorizedException('Invalid API key.');
     await this.limiter.check('key', key.id, 120, res);
     const required = this.reflector.get<KeyScope | undefined>('key:scope', context.getHandler());

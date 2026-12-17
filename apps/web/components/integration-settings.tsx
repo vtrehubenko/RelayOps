@@ -58,7 +58,7 @@ export function KeyManager({ workspaceId, base }: Props) {
     <section className="panel">
       <h2>API keys</h2>
       <p className="muted text-sm mt-2">
-        Read-only access for this workspace. Send the key as a Bearer token to the API.
+        Read-only access for 90 days. Send the key as a Bearer token to the API.
       </p>
       <code className="text-xs break-all block mt-2">
         /v1{base}/{'{resource}'}
@@ -127,6 +127,9 @@ export function KeyManager({ workspaceId, base }: Props) {
                 <p className="muted text-xs mt-1 break-all">{key.scopes.join(' · ')}</p>
                 <p className="muted text-xs mt-1">
                   Created {new Date(key.createdAt).toLocaleDateString()} · {key.id.slice(0, 8)}
+                  {key.expiresAt
+                    ? ' · Expires ' + new Date(key.expiresAt).toLocaleDateString()
+                    : ' · No expiration'}
                 </p>
               </div>
               {key.revokedAt ? (

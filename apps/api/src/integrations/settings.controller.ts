@@ -35,6 +35,7 @@ const publicKeyFields = {
   scopes: true,
   createdAt: true,
   revokedAt: true,
+  expiresAt: true,
 } as const;
 function preferences(row: { inApp: boolean; slackVersion: string | null } | null) {
   return { inApp: row?.inApp ?? true, slackConfigured: !!row?.slackVersion };
@@ -73,7 +74,12 @@ export class IntegrationSettingsController {
   async issue(@Req() req: AuthRequest, @Body(new InputPipe(keyCreateSchema)) input: KeyCreate) {
     const token = 'ro_' + randomBytes(32).toString('hex');
     const key = await this.db.apiKey.create({
-      data: { workspaceId: req.workspace.id, ...input, tokenHash: tokenHash(token) },
+      data: {
+        workspaceId: req.workspace.id,
+        ...input,
+        tokenHash: tokenHash(token),
+        expiresAt: new Date(Date.now() + 90 * 86400000),
+      },
       select: publicKeyFields,
     });
     return { ...key, token };

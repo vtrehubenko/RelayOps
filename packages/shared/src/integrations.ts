@@ -17,6 +17,7 @@ export interface KeySummary extends KeyCreate {
   id: string;
   createdAt: string;
   revokedAt: string | null;
+  expiresAt: string | null;
 }
 export interface CreatedKey extends KeySummary {
   token: string;
