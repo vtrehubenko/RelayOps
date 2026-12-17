@@ -12,7 +12,8 @@ import type { IncomingHttpHeaders } from 'node:http';
 import type { IngestionReceipt } from '@relayops/shared';
 import { PrismaService } from '../database/prisma.service';
 import { decryptSecret } from '../endpoints/secret-cipher';
-import { captureHeaders, inspectBody, verifySignature } from './payload';
+import { captureHeaders, inspectBody } from './payload';
+import { receiptKey, verifyProvider } from './provider';
 
 @Injectable()
 export class IngestionService {
@@ -26,9 +27,8 @@ export class IngestionService {
     rawBody: Buffer,
     headers: IncomingHttpHeaders,
   ): Promise<IngestionReceipt> {
-    let signatureVerified = false;
+    let secret: string | undefined;
     if (endpoint.signingSecretCiphertext) {
-      let secret: string;
       try {
         const key = this.config.getOrThrow<string>('SECRETS_ENCRYPTION_KEY');
         secret = decryptSecret(
@@ -39,12 +39,10 @@ export class IngestionService {
       } catch {
         throw new ServiceUnavailableException('Signature verification temporarily unavailable.');
       }
-      const signature = headers['x-hub-signature-256'];
-      verifySignature(rawBody, typeof signature === 'string' ? signature : undefined, secret);
-      signatureVerified = true;
     }
+    verifyProvider(endpoint.provider, rawBody, headers, secret);
     const { contentType, bodyFormat } = inspectBody(rawBody, headers['content-type']);
-    const key = headers['idempotency-key'];
+    const key = receiptKey(endpoint.provider, rawBody, headers, bodyFormat === 'JSON');
     if (key !== undefined && (typeof key !== 'string' || !/^[a-zA-Z0-9._:-]{1,128}$/.test(key)))
       throw new BadRequestException('Invalid Idempotency-Key.');
     const idempotencyKeyHash =
@@ -68,7 +66,7 @@ export class IngestionService {
             bodySha256,
             contentType,
             bodyFormat,
-            signatureVerified,
+            signatureVerified: !!secret,
             headers: captureHeaders(headers),
             idempotencyKeyHash,
             dispatch: { create: { deliveryEligible } },

@@ -39,7 +39,17 @@ export class IngestionController {
     name: 'X-Hub-Signature-256',
     required: false,
     description:
-      'Required when a secret is configured: sha256=<HMAC-SHA256 hex over original body>',
+      'Required for GitHub and signed generic webhooks. Use sha256 followed by an equals sign and the HMAC-SHA256 hex digest.',
+  })
+  @ApiHeader({
+    name: 'Stripe-Signature',
+    required: false,
+    description: 'Required for Stripe endpoints with a fresh timestamp and v1 signature.',
+  })
+  @ApiHeader({
+    name: 'X-GitHub-Delivery',
+    required: false,
+    description: 'Required for GitHub endpoints. Identifies redeliveries.',
   })
   @ApiHeader({
     name: 'Idempotency-Key',

@@ -12,9 +12,9 @@ import { api } from '../lib/api';
 function ConfigurationNotice() {
   return (
     <p className="mt-5 rounded-lg border border-indigo-400/20 bg-indigo-400/5 p-4 text-sm text-indigo-200">
-      Active endpoints accept webhook events now. A configured secret requires an
-      X-Hub-Signature-256 HMAC-SHA256 signature. Events are stored for inspection. When delivery is
-      enabled, new events are forwarded to active destinations by the delivery worker.
+      GitHub and Stripe endpoints verify provider signatures. Generic endpoints optionally verify
+      X-Hub-Signature-256. Events are stored for inspection. When delivery is enabled, new events
+      are forwarded to active destinations by the delivery worker.
     </p>
   );
 }
@@ -194,6 +194,7 @@ function WorkspaceEndpoint({
       </section>
       <section className="panel mt-8">
         <h2>Endpoint settings</h2>
+        <p className="muted text-sm mt-3">Provider · {endpoint.provider}</p>
         <p className="muted text-sm mt-3">
           Signing secret: {endpoint.hasSigningSecret ? 'Configured (hidden)' : 'Not configured'}
         </p>
@@ -208,7 +209,7 @@ function WorkspaceEndpoint({
               >
                 {endpoint.isActive ? 'Deactivate endpoint' : 'Activate endpoint'}
               </button>
-              {endpoint.hasSigningSecret && (
+              {endpoint.hasSigningSecret && endpoint.provider === 'GENERIC' && (
                 <button
                   className="button secondary"
                   disabled={mutation.isPending}

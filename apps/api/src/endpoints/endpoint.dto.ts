@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 import type { EndpointSummary, DestinationSummary } from '@relayops/shared';
 
 export class EndpointDto implements EndpointSummary {
+  @ApiProperty({ enum: ['GENERIC', 'GITHUB', 'STRIPE'] }) provider!: EndpointSummary['provider'];
   @ApiProperty({ format: 'uuid' }) id!: string;
   @ApiProperty({ format: 'uuid' }) workspaceId!: string;
   @ApiProperty() name!: string;

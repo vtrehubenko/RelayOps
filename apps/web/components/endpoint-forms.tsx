@@ -1,7 +1,7 @@
 'use client';
 
-import { useId } from 'react';
-import { useForm } from 'react-hook-form';
+import { useId, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -27,30 +27,37 @@ export function EndpointForm({
   const client = useQueryClient();
   const form = useForm<EndpointCreateInput>({
     resolver: zodResolver(endpointCreateSchema),
-    defaultValues: { name: endpoint?.name ?? '' },
+    defaultValues: { name: endpoint?.name ?? '', provider: endpoint ? undefined : 'GENERIC' },
   });
-  const mutation = useMutation({
-    mutationFn: (input: EndpointCreateInput) =>
-      api<EndpointSummary>(
+  const provider = useWatch({ control: form.control, name: 'provider' });
+  const [saved, setSaved] = useState(false);
+  // Keep the submitted signing secret out of the mutation cache.
+  const save = form.handleSubmit(async (input) => {
+    try {
+      const value = await api<EndpointSummary>(
         `/workspaces/${workspaceId}/endpoints${endpoint ? `/${endpoint.id}` : ''}`,
         {
           method: endpoint ? 'PATCH' : 'POST',
           body: JSON.stringify(input),
         },
-      ),
-    onSuccess: async (value) => {
-      form.reset({ name: endpoint ? value.name : '', signingSecret: undefined });
+      );
+      form.reset({
+        name: endpoint ? value.name : '',
+        signingSecret: undefined,
+        provider: endpoint ? undefined : 'GENERIC',
+      });
       form.setValue('signingSecret', '');
       await client.invalidateQueries({ queryKey: ['endpoints', workspaceId] });
+      setSaved(true);
       onCreated?.(value);
-    },
+    } catch (error) {
+      form.setError('root', {
+        message: error instanceof Error ? error.message : 'Unable to save endpoint.',
+      });
+    }
   });
   return (
-    <form
-      className="form-stack"
-      noValidate
-      onSubmit={form.handleSubmit((input) => mutation.mutate(input))}
-    >
+    <form className="form-stack" noValidate onChange={() => setSaved(false)} onSubmit={save}>
       <div>
         <label htmlFor={`${id}-name`}>Endpoint name</label>
         <input
@@ -64,9 +71,30 @@ export function EndpointForm({
           {form.formState.errors.name?.message}
         </span>
       </div>
+      {!endpoint && (
+        <label>
+          Webhook provider
+          <select {...form.register('provider')}>
+            <option value="GENERIC">Generic</option>
+            <option value="GITHUB">GitHub</option>
+            <option value="STRIPE">Stripe</option>
+          </select>
+          <span className="block text-xs muted mt-2">
+            {provider === 'STRIPE'
+              ? 'Need the URL first? Start with a random temporary secret, then replace it with the Stripe signing secret before sending events.'
+              : provider === 'GITHUB'
+                ? 'Choose application/json in GitHub and enter the same secret here.'
+                : 'Optionally require a SHA-256 HMAC in X-Hub-Signature-256.'}
+          </span>
+        </label>
+      )}
       <div>
         <label htmlFor={`${id}-secret`}>
-          {endpoint ? 'Replace signing secret (optional)' : 'Signing secret (optional)'}
+          {endpoint
+            ? 'Replace signing secret (optional)'
+            : provider === 'GENERIC'
+              ? 'Signing secret (optional)'
+              : 'Signing secret (required)'}
         </label>
         <input
           id={`${id}-secret`}
@@ -86,18 +114,18 @@ export function EndpointForm({
           {form.formState.errors.signingSecret?.message}
         </span>
       </div>
-      {mutation.isError && (
+      {form.formState.errors.root && (
         <p role="alert" className="error-box">
-          {mutation.error.message}
+          {form.formState.errors.root.message}
         </p>
       )}
-      {mutation.isSuccess && endpoint && (
+      {saved && endpoint && !form.formState.errors.root && (
         <p role="status" className="text-sm text-emerald-300">
           Endpoint settings saved.
         </p>
       )}
-      <button className="button primary self-start" disabled={mutation.isPending}>
-        {mutation.isPending ? 'Saving…' : endpoint ? 'Save endpoint' : 'Create endpoint'}
+      <button className="button primary self-start" disabled={form.formState.isSubmitting}>
+        {form.formState.isSubmitting ? 'Saving…' : endpoint ? 'Save endpoint' : 'Create endpoint'}
       </button>
     </form>
   );

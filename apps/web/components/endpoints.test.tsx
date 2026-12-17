@@ -22,6 +22,7 @@ function renderClient(child: React.ReactNode) {
   return render(<QueryClientProvider client={client}>{child}</QueryClientProvider>);
 }
 const endpoint: EndpointSummary = {
+  provider: 'GENERIC',
   id: 'source',
   workspaceId: 'alpha',
   name: 'Billing',
@@ -52,7 +53,11 @@ describe('endpoint configuration UI', () => {
       '/api/workspaces/alpha/endpoints',
       expect.objectContaining({
         method: 'POST',
-        body: JSON.stringify({ name: 'Billing', signingSecret: 'Provider signing secret' }),
+        body: JSON.stringify({
+          name: 'Billing',
+          provider: 'GENERIC',
+          signingSecret: 'Provider signing secret',
+        }),
       }),
     );
     expect((screen.getByLabelText('Signing secret (optional)') as HTMLInputElement).value).toBe('');

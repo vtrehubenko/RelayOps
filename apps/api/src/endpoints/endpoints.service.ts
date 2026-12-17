@@ -1,5 +1,10 @@
 import { LiveBus } from '../live/live-bus';
-import { Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { randomBytes, randomUUID } from 'node:crypto';
 import type { WebhookEndpoint, Destination } from '@prisma/client';
@@ -25,6 +30,7 @@ export class EndpointsService {
   ) {}
   private publicEndpoint(row: WebhookEndpoint): EndpointSummary {
     return {
+      provider: row.provider,
       id: row.id,
       workspaceId: row.workspaceId,
       name: row.name,
@@ -61,6 +67,7 @@ export class EndpointsService {
         workspaceId,
         name: input.name,
         publicId: randomBytes(24).toString('hex'),
+        provider: input.provider,
         signingSecretCiphertext: this.secret(input.signingSecret, workspaceId, id),
       },
     });
@@ -80,7 +87,9 @@ export class EndpointsService {
     return this.publicEndpoint(row);
   }
   async update(workspaceId: string, id: string, input: EndpointUpdateInput) {
-    await this.details(workspaceId, id);
+    const endpoint = await this.details(workspaceId, id);
+    if (endpoint.provider !== 'GENERIC' && input.signingSecret === null)
+      throw new BadRequestException('Provider endpoints require a signing secret.');
     const row = await this.db.webhookEndpoint.update({
       where: { workspaceId_id: { workspaceId, id } },
       data: {

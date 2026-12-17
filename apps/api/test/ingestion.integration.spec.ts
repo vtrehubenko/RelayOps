@@ -307,6 +307,65 @@ describe('durable webhook ingestion (real PostgreSQL and Redis)', () => {
     expect(await db.webhookEvent.count({ where: { endpointId } })).toBe(count);
     await post(raw).expect(202);
   });
+  it('verifies provider-specific signatures and deduplicates GitHub and Stripe retries', async () => {
+    const create = async (provider: 'STRIPE' | 'GITHUB') => {
+      const id = randomUUID();
+      const publicId = randomBytes(24).toString('hex');
+      await db.webhookEndpoint.create({
+        data: {
+          id,
+          publicId,
+          workspaceId,
+          provider,
+          name: provider,
+          signingSecretCiphertext: encryptSecret(
+            secret,
+            process.env.SECRETS_ENCRYPTION_KEY!,
+            workspaceId + ':' + id,
+          ),
+        },
+      });
+      return publicId;
+    };
+    const github = await create('GITHUB');
+    const delivery = randomUUID();
+    const submit = () =>
+      post(raw, github)
+        .set('X-GitHub-Delivery', delivery)
+        .set('X-Hub-Signature-256', signature(raw));
+    await post(raw, github).set('X-Hub-Signature-256', signature(raw)).expect(400);
+    await submit().expect(202);
+    expect((await submit().expect(202)).body.duplicate).toBe(true);
+    const stripe = await create('STRIPE');
+    const body = '{ "id": "evt_test123", "type":"invoice.paid" }';
+    const now = Math.floor(Date.now() / 1000);
+    const signed = (stamp: number) =>
+      't=' +
+      stamp +
+      ',v1=' +
+      '0'.repeat(64) +
+      ',v1=' +
+      createHmac('sha256', secret)
+        .update(stamp + '.' + body)
+        .digest('hex');
+    await post(body, stripe).set('X-Hub-Signature-256', signature(body)).expect(401);
+    for (const stamp of [now - 301, now + 600])
+      await post(body, stripe).set('Stripe-Signature', signed(stamp)).expect(401);
+    await post(body + ' ', stripe)
+      .set('Stripe-Signature', signed(now))
+      .expect(401);
+    const result = await post(body, stripe).set('Stripe-Signature', signed(now)).expect(202);
+    const duplicate = await post(body, stripe)
+      .set('Stripe-Signature', signed(now + 1))
+      .set('Idempotency-Key', 'override')
+      .expect(202);
+    expect(duplicate.body).toEqual({ eventId: result.body.eventId, duplicate: true });
+    const row = await db.webhookEvent.findUniqueOrThrow({
+      where: { id: result.body.eventId as string },
+    });
+    expect(row.signatureVerified).toBe(true);
+    expect(JSON.stringify(row.headers)).not.toContain(signed(now));
+  });
   it('documents public ingestion and authenticated event history', async () => {
     const spec = await request(app.getHttpServer()).get('/docs-json').expect(200);
     expect(spec.body.paths['/ingest/{publicId}'].post.responses['202']).toBeDefined();

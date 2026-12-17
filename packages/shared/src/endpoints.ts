@@ -2,12 +2,18 @@ import { z } from 'zod';
 
 const name = z.string().trim().min(2, 'Use at least 2 characters').max(80);
 export const signingSecretSchema = z.string().min(16, 'Use at least 16 characters').max(256);
+export const providers = ['GENERIC', 'GITHUB', 'STRIPE'] as const;
 export const endpointCreateSchema = z
   .object({
     name,
+    provider: z.enum(providers).optional(),
     signingSecret: signingSecretSchema.optional(),
   })
-  .strict();
+  .strict()
+  .refine((value) => !value.provider || value.provider === 'GENERIC' || !!value.signingSecret, {
+    path: ['signingSecret'],
+    message: 'A signing secret is required for this provider.',
+  });
 export const endpointUpdateSchema = z
   .object({
     name: name.optional(),
@@ -50,6 +56,7 @@ export type EndpointUpdateInput = z.infer<typeof endpointUpdateSchema>;
 export type DestinationCreateInput = z.infer<typeof destinationCreateSchema>;
 export type DestinationUpdateInput = z.infer<typeof destinationUpdateSchema>;
 export interface EndpointSummary {
+  provider: (typeof providers)[number];
   id: string;
   workspaceId: string;
   name: string;

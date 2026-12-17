@@ -88,7 +88,11 @@ export class EndpointsController {
       type: 'object',
       additionalProperties: false,
       required: ['name'],
-      properties: { name, signingSecret },
+      properties: {
+        name,
+        signingSecret,
+        provider: { type: 'string', enum: ['GENERIC', 'GITHUB', 'STRIPE'], default: 'GENERIC' },
+      },
     },
   })
   @ApiResponse({ status: 201, type: EndpointDto })
