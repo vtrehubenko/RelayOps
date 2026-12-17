@@ -41,7 +41,14 @@ class EventDetailsDto extends EventSummaryDto implements EventDetails {
   >;
   @ApiProperty() bodySha256!: string;
   @ApiProperty({ type: String, nullable: true }) bodyText!: string | null;
-  @ApiProperty({ description: 'Original bytes, base64 encoded' }) bodyBase64!: string;
+  @ApiProperty({ type: String, format: 'date-time', nullable: true }) payloadPurgedAt!:
+    string | null;
+  @ApiProperty({
+    type: String,
+    nullable: true,
+    description: 'Original bytes, base64 encoded until purged',
+  })
+  bodyBase64!: string | null;
 }
 @ApiTags('events')
 @ApiCookieAuth()

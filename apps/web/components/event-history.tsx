@@ -307,32 +307,50 @@ function WorkspaceEvent({
           View endpoint →
         </Link>
       </section>
-      <DeliveryHistory workspaceId={workspaceId} eventId={eventId} owner={owner} />
-      <section className="panel mt-6">
-        <h2>{event.bodyText === null ? 'Payload (base64)' : 'Original payload'}</h2>
-        <p className="mt-2 text-xs muted">
-          {event.bodyText === null
-            ? 'Binary bytes are represented as base64.'
-            : 'Original UTF-8 text, displayed without executing embedded markup.'}
-        </p>
-        <pre
-          className="mt-5 max-h-[32rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-4 text-xs leading-relaxed"
-          data-testid="event-payload"
-        >
-          {event.bodyText ?? event.bodyBase64}
-        </pre>
-        <p className="mt-4 break-all font-mono text-[10px] muted">SHA-256: {event.bodySha256}</p>
-      </section>
-      <section className="panel mt-6">
-        <h2>Captured headers</h2>
-        <p className="mt-2 text-xs muted">
-          Sensitive and unrecognized header values are redacted. Payloads may still contain
-          sensitive data.
-        </p>
-        <pre className="mt-5 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-4 text-xs">
-          {JSON.stringify(event.headers, null, 2)}
-        </pre>
-      </section>
+      <DeliveryHistory
+        workspaceId={workspaceId}
+        eventId={eventId}
+        owner={owner && !event.payloadPurgedAt}
+      />
+      {event.payloadPurgedAt ? (
+        <section className="panel mt-6">
+          <h2>Payload expired</h2>
+          <p className="muted mt-2">
+            The retention policy removed the payload and captured headers on{' '}
+            {new Date(event.payloadPurgedAt).toLocaleDateString()}. Replay is unavailable.
+          </p>
+        </section>
+      ) : (
+        <>
+          <section className="panel mt-6">
+            <h2>{event.bodyText === null ? 'Payload (base64)' : 'Original payload'}</h2>
+            <p className="mt-2 text-xs muted">
+              {event.bodyText === null
+                ? 'Binary bytes are represented as base64.'
+                : 'Original UTF-8 text, displayed without executing embedded markup.'}
+            </p>
+            <pre
+              className="mt-5 max-h-[32rem] overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-4 text-xs leading-relaxed"
+              data-testid="event-payload"
+            >
+              {event.bodyText ?? event.bodyBase64}
+            </pre>
+            <p className="mt-4 break-all font-mono text-[10px] muted">
+              SHA-256: {event.bodySha256}
+            </p>
+          </section>
+          <section className="panel mt-6">
+            <h2>Captured headers</h2>
+            <p className="mt-2 text-xs muted">
+              Sensitive and unrecognized header values are redacted. Payloads may still contain
+              sensitive data.
+            </p>
+            <pre className="mt-5 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-4 text-xs">
+              {JSON.stringify(event.headers, null, 2)}
+            </pre>
+          </section>
+        </>
+      )}
     </>
   );
 }

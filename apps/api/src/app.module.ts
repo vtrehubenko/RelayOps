@@ -1,4 +1,5 @@
 import { LiveGateway } from './live/live-gateway';
+import { DataRetention } from './database/data-retention';
 import { LiveBusModule } from './live/live-bus';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -12,7 +13,7 @@ import { EndpointsModule } from './endpoints/endpoints.module';
 import { IngestionModule } from './ingestion/ingestion.module';
 
 @Module({
-  providers: [LiveGateway],
+  providers: [LiveGateway, DataRetention],
   imports: [
     LiveBusModule,
     ConfigModule.forRoot({ isGlobal: true, validate: validateEnvironment }),

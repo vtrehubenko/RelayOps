@@ -81,7 +81,13 @@ export class EventsService {
   async details(workspaceId: string, id: string): Promise<EventDetails> {
     const row = await this.db.webhookEvent.findFirst({
       where: { workspaceId, id },
-      select: { ...summarySelect, headers: true, rawBody: true, bodySha256: true },
+      select: {
+        ...summarySelect,
+        headers: true,
+        rawBody: true,
+        bodySha256: true,
+        payloadPurgedAt: true,
+      },
     });
     if (!row) throw new NotFoundException('Event not found.');
     const body = Buffer.from(row.rawBody);
@@ -94,8 +100,9 @@ export class EventsService {
       ...summary(row),
       headers,
       bodySha256: row.bodySha256,
-      bodyText: isUtf8(body) ? body.toString('utf8') : null,
-      bodyBase64: body.toString('base64'),
+      payloadPurgedAt: row.payloadPurgedAt?.toISOString() ?? null,
+      bodyText: !row.payloadPurgedAt && isUtf8(body) ? body.toString('utf8') : null,
+      bodyBase64: row.payloadPurgedAt ? null : body.toString('base64'),
     };
   }
 }

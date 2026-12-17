@@ -12,6 +12,7 @@ import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { DeliveryWorkerModule } from '../src/delivery/worker.module';
 import { DeliveryProcessor } from '../src/delivery/processor';
+import { DataRetention } from '../src/database/data-retention';
 import { SlackDispatcher } from '../src/delivery/failure-alerts';
 import { DeliveryQueue, DELIVERY_QUEUE, redisConnection } from '../src/delivery/queue';
 import { DeliveryDispatcher } from '../src/delivery/dispatcher';
@@ -409,6 +410,36 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
       .set('X-RelayOps-Client', 'web')
       .send({ attemptCount });
   }
+  it('purges expired payloads once, preserves pending work and blocks replay after cleanup', async () => {
+    const endpoint = await source(['/redirect']);
+    const old = await receivedEvent(endpoint.publicId);
+    const pending = await receivedEvent(endpoint.publicId);
+    const fresh = await receivedEvent(endpoint.publicId);
+    await db.webhookEvent.updateMany({
+      where: { id: { in: [old.id, pending.id] } },
+      data: { receivedAt: new Date(0) },
+    });
+    await processor.process(old.deliveries[0]!.id);
+    await processor.process(fresh.deliveries[0]!.id);
+    const retention = new DataRetention(db, new ConfigService({ PAYLOAD_RETENTION_DAYS: 7 }));
+    await Promise.all([retention.sweep(), retention.sweep()]);
+    const purged = await db.webhookEvent.findUniqueOrThrow({ where: { id: old.id } });
+    expect(purged.payloadPurgedAt).toBeInstanceOf(Date);
+    expect(purged.headers).toEqual({});
+    expect(purged.rawBody.length).toBe(0);
+    expect(purged.bodySha256).toBe(old.bodySha256);
+    for (const id of [pending.id, fresh.id]) {
+      const event = await db.webhookEvent.findUniqueOrThrow({ where: { id } });
+      expect(event.payloadPurgedAt).toBeNull();
+      expect(Buffer.from(event.rawBody).toString()).toBe(raw);
+    }
+    const details = await request(app.getHttpServer())
+      .get('/workspaces/' + workspaceId + '/events/' + old.id)
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(details.body).toMatchObject({ headers: {}, bodyText: null, bodyBase64: null });
+    await act(old.deliveries[0]!.id, 'replay', 1).expect(409);
+  });
   it('filters failures and authorizes one replay per observed failure without losing history', async () => {
     const endpoint = await source(['/redirect']);
     const event = await receivedEvent(endpoint.publicId);

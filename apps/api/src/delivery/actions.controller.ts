@@ -65,24 +65,34 @@ export class DeliveryActionsController {
     if (!this.config.get<boolean>('DELIVERY_ENABLED'))
       throw new ConflictException('Delivery is disabled.');
     const workspaceId = req.workspace.id;
-    const updated = await this.db.delivery.updateMany({
-      where: {
-        workspaceId,
-        id,
-        attemptCount: input.attemptCount,
-        status: { in: ['FAILED', 'DEAD_LETTERED'] },
-        destination: { isActive: true },
-        event: { endpoint: { isActive: true } },
-      },
-      data: {
-        status: 'PENDING',
-        replayOffset: input.attemptCount,
-        maxAttempts: this.config.getOrThrow<number>('DELIVERY_MAX_ATTEMPTS'),
-        queuedAt: null,
-        startedAt: null,
-        finishedAt: null,
-        nextAttemptAt: null,
-      },
+    const updated = await this.db.$transaction(async (tx) => {
+      // Serialize replay with retention. Only lock the authorized parent event.
+      await tx.$queryRaw`SELECT e.id FROM "WebhookEvent" e JOIN "Delivery" d
+        ON e.id=d."eventId" AND e."workspaceId"=d."workspaceId"
+        WHERE d.id=${id}::uuid AND d."workspaceId"=${workspaceId}::uuid FOR UPDATE OF e`;
+      return tx.delivery.updateMany({
+        where: {
+          workspaceId,
+          id,
+          attemptCount: input.attemptCount,
+          status: { in: ['FAILED', 'DEAD_LETTERED'] },
+          destination: { isActive: true },
+          event: {
+            endpoint: { isActive: true },
+            payloadPurgedAt: null,
+            signatureVerified: this.config.get('NODE_ENV') === 'production' ? true : undefined,
+          },
+        },
+        data: {
+          status: 'PENDING',
+          replayOffset: input.attemptCount,
+          maxAttempts: this.config.getOrThrow<number>('DELIVERY_MAX_ATTEMPTS'),
+          queuedAt: null,
+          startedAt: null,
+          finishedAt: null,
+          nextAttemptAt: null,
+        },
+      });
     });
     if (!updated.count) await this.reject(workspaceId, id);
     this.live.publish(workspaceId, 'delivery');

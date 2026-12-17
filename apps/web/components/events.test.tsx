@@ -134,6 +134,35 @@ describe('event history UI', () => {
     expect(screen.getByText(/\[REDACTED\]/)).toBeTruthy();
     expect(await screen.findByText(/Delivery was disabled when this event/)).toBeTruthy();
   });
+  it('explains expired payloads without displaying a body or replay action', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async (path: string) =>
+          new Response(
+            JSON.stringify(
+              path.includes('/deliveries?')
+                ? { deliveryEnabled: true, items: [], nextCursor: null }
+                : {
+                    ...event,
+                    headers: {},
+                    bodyText: null,
+                    bodyBase64: null,
+                    payloadPurgedAt: '2026-01-01T00:00:00Z',
+                  },
+            ),
+          ),
+      ),
+    );
+    render(
+      <QueryClientProvider client={client()}>
+        <EventDetail eventId="event-one" />
+      </QueryClientProvider>,
+    );
+    await screen.findByText('Payload expired');
+    expect(screen.queryByTestId('event-payload')).toBeNull();
+    expect(screen.queryByRole('button', { name: /replay/i })).toBeNull();
+  });
   it('displays binary payloads as base64', async () => {
     vi.stubGlobal(
       'fetch',

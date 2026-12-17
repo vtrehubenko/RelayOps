@@ -27,7 +27,8 @@ export interface EventDetails extends EventSummary {
   headers: Record<string, string>;
   bodySha256: string;
   bodyText: string | null;
-  bodyBase64: string;
+  bodyBase64: string | null;
+  payloadPurgedAt: string | null;
 }
 export interface EventPage {
   items: EventSummary[];
