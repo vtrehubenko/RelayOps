@@ -249,8 +249,8 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
 
 Keep this key private and back it up separately. Existing keys must be preserved;
 replacing one without re-encrypting stored secrets makes those secrets unreadable.
-Restart the API after changing environment settings. The API works without this key
-until a signing secret is submitted, at which point it returns 503 if unconfigured.
+Restart the API and worker after changing environment settings. In development,
+storing a signing secret without this key returns 503. Production requires the key at startup.
 Secrets use authenticated AES-256-GCM encryption and are never returned by the API.
 
 Destinations accept public HTTPS URLs on port 443 only. Private/reserved IPs, local
@@ -273,9 +273,22 @@ Behind the Next proxy this is a shared proxy-IP quota; trusted ingress/client IP
 must be designed before public deployment. Redis failures fail authentication closed.
 `/health` is liveness only, not dependency readiness.
 
-Email verification, password recovery, MFA, invitations, session cleanup jobs, and
+Email verification, password recovery, MFA, invitations and
 production audit logging are deferred. Do not deploy publicly without addressing
 these limitations. See [authentication decisions](docs/authentication.md).
+
+## Production settings
+
+Review the [security and upgrade guide](docs/phase-10-verification.md) before starting
+the API or worker with `NODE_ENV=production`. In addition to HTTPS origins and the
+encryption key, set `PAYLOAD_RETENTION_DAYS` to an integer from 1 to 365.
+**Setting this value in any environment enables permanent removal of old webhook
+bodies and captured headers.** It also enables cleanup of expired sessions.
+
+Production requires signed webhooks for every provider. Registration defaults to
+closed unless `ALLOW_REGISTRATION=true`. Swagger is disabled. To enable delivery,
+configure `DELIVERY_ALLOWED_HOSTS` with exact comma-separated DNS names on both
+processes, including `hooks.slack.com` if using Slack. New API keys expire in 90 days.
 
 ## CI and next phase
 
@@ -287,5 +300,5 @@ For live updates, open the exact origin configured in `WEB_ORIGIN` (normally
 `http://localhost:3000`). Allow WebSocket upgrades on `/api/live/:workspaceId` when
 using a reverse proxy. See [live monitoring and local checks](docs/phase-7-verification.md).
 
-Next: Phase 10, security and production hardening.
-Production also needs queue/event retention, storage quotas, readiness and deployment hardening.
+Phase 11 will cover testing and quality assurance.
+Production also needs queue and metadata retention, storage quotas, readiness and deployment hardening.

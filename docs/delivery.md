@@ -8,6 +8,12 @@ false. Existing Phase 3 outbox rows remain ineligible and are never automaticall
 Disabling the flag stops new snapshots and prevents a newly started worker from running;
 stop existing workers as well when pausing all delivery.
 
+In production the API and worker require the same exact `DELIVERY_ALLOWED_HOSTS`
+list for outbound delivery. The worker skips unsigned historical events. Replay
+rejects expired payloads and, in production, unsigned events with HTTP 409.
+With delivery enabled, ingestion rejects more than 50 active destinations per
+endpoint with HTTP 503 before writing any event or delivery rows.
+
 When enabled, ingestion snapshots every active destination's ID, name and URL in Delivery
 rows, in the same PostgreSQL transaction as the event and outbox. No active targets means
 no deliveries, even if targets are later added. URL edits affect subsequent events only.

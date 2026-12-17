@@ -8,8 +8,9 @@ preferences. Members can read the connection guide. External services are option
 Choose a descriptive name, select only the scopes the client needs, and create the key.
 Copy the token into a server-side secret store before hiding it. Only a SHA-256 digest
 of the 32 random bytes encoded as a prefixed token is stored. The API checks the digest,
-workspace, revocation status and required scope on every read. Keys have no automatic
-expiry. To rotate one, issue a replacement, switch the client, then revoke the old key.
+workspace, expiration, revocation status and required scope on every read. New keys
+expire 90 days after creation. Legacy keys with `expiresAt: null` remain valid until
+revoked. To rotate one, issue a replacement, switch the client, then revoke the old key.
 Revocation takes effect on subsequent requests.
 
 Send `Authorization: Bearer <key>` directly to the API over HTTPS outside local development.
@@ -123,6 +124,7 @@ A manual replay can produce another terminal failure. Live alerts are best effor
 and may be combined during bursts. Use **Failed deliveries** for current failures.
 
 For optional Slack alerts, enable outbound delivery and run the [worker](../README.md).
+Include `hooks.slack.com` in the production `DELIVERY_ALLOWED_HOSTS` list.
 Create an [incoming webhook for a Slack channel](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/).
 Enter its secret URL in **Integrations** and choose **Connect Slack**. Only standard
 HTTPS URLs on `hooks.slack.com/services/…` are accepted. Saving validates the format

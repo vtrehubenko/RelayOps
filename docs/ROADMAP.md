@@ -12,7 +12,8 @@
 - Phase 7: implemented locally. See [live monitoring and verification](phase-7-verification.md).
 - Phase 8: implemented locally. See [analytics, report definitions and verification](phase-8-verification.md).
 - Phase 9: implemented locally. See [integration setup](integrations.md) and [verification](phase-9-verification.md).
-- Phases 10–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 10: implemented locally. See [production settings, retention and verification](phase-10-verification.md).
+- Phases 11–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 

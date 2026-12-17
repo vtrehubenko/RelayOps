@@ -5,7 +5,9 @@
 Use opaque, revocable database sessions rather than JWTs. Generate 32 random bytes for
 each login; persist only SHA-256 token hashes. Sessions expire after seven days with
 no sliding renewal. Logout deletes the current session. Multiple devices are allowed.
-Expired rows are harmless but need scheduled cleanup before public deployment.
+The API rejects expired sessions immediately. It removes expired rows in batches
+when [payload retention](phase-10-verification.md) is configured. Registration
+defaults to closed in production. Set `ALLOW_REGISTRATION=true` to open it.
 
 Passwords use Node's asynchronous scrypt (N=131072, r=8, p=1, 16-byte random salt,
 64-byte output, 256 MiB maximum memory), with constant-time verification. This avoids
@@ -21,14 +23,15 @@ this intentionally reveals registration conflicts and requires review for public
 The browser uses `/api/*` on Next.js, rewritten to the fixed, server-only `API_URL`.
 Cookies are HttpOnly, SameSite=Lax, Path=/, host-only, and Secure in production (using
 the `__Host-` prefix). Production requires HTTPS. No token is stored in browser storage.
-All state-changing API requests require an exact `Origin` match to `WEB_ORIGIN` and
+All state-changing management requests require an exact `Origin` match to `WEB_ORIGIN` and
 the `X-RelayOps-Client: web` header. JSON-only clients plus strict credentialed CORS
 prevent cross-origin forms and unauthorized preflights. See the
 [OWASP CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html).
 GET requests never mutate domain state. Responses for authenticated routes use no-store.
 
 Redis rate limits registration/login to 10 attempts per minute per observed peer IP,
-shared across API instances. Redis failure rejects authentication with 503. Forwarded
+shared across API instances. Session-protected routes share a 600 requests/minute
+budget per authenticated user. Redis failure rejects guarded requests with 503. Forwarded
 IP headers are not trusted. Behind the Next.js proxy the quota is shared by proxy IP;
 configure a trusted ingress and verified client IP policy before public deployment.
 
@@ -56,5 +59,5 @@ Forms use React Hook Form and the same Zod input schemas as the API.
 
 No email verification, password reset, OAuth, MFA, invitations, or account deletion is
 provided. Do not treat this foundation as a ready public identity service. Add those
-recovery/verification controls, expired-session cleanup, audit logging, ingress limits,
+recovery/verification controls, audit logging, ingress limits,
 and deployment-specific proxy configuration before a public launch.

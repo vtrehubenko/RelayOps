@@ -20,8 +20,9 @@ over the exact body bytes. Verification uses a constant-time comparison before s
 or duplicate acknowledgement. This format follows [GitHub's signature contract](https://docs.github.com/en/webhooks/using-webhooks/validating-webhook-deliveries).
 Stripe endpoints require a timestamped `Stripe-Signature` instead. Missing or invalid signatures return 401.
 Unavailable or unreadable encryption keys return 503 and never disable verification.
-Without a configured secret, requests are unsigned and `signatureVerified` is false.
-An ingestion URL is not authentication: configure a secret for untrusted/public traffic.
+Production rejects unsigned requests with 401, including on legacy generic endpoints.
+Generic endpoints in development and tests may accept unsigned requests with
+`signatureVerified` set to false. Keep these endpoints private.
 
 Generic and GitHub signatures have no timestamp or freshness window. GitHub uses
 `X-GitHub-Delivery` for retries. Stripe verifies a five-minute window and takes
@@ -51,8 +52,9 @@ All other values (including authorization, cookies, signatures, custom credentia
 the idempotency key) are stored as `[REDACTED]`. Capture is bounded to 48 header names and
 512 characters per permitted value. Query strings and client IPs are not stored. Body
 content is not redacted because signatures and delivery require the original
-bytes; it may contain sensitive data. Event readers need workspace membership. Production
-needs a retention/deletion policy, access auditing, storage encryption, and storage quotas.
+bytes. It may contain sensitive data. Header capture drops Content-Type parameters
+and masks recognized credential patterns even in permitted headers. Event readers
+need workspace membership. See the [retention policy](phase-10-verification.md).
 
 Redis rate limits each observed peer IP to 300 ingestion attempts/minute and each known
 endpoint to 120/minute, using atomic counters and expiry. Limits return 429 with
@@ -70,6 +72,8 @@ Both require a session and workspace membership. History uses stable `(receivedA
 descending pagination, capped at 100 rows; list responses omit bodies and captured headers.
 Cursor and endpoint filters are checked within the authorized workspace. Detail returns
 the exact bytes in base64 and UTF-8 text where valid, redacted headers, and body hash.
+After cleanup, `payloadPurgedAt` holds the removal time, both body fields are
+null, and headers are empty. The hash and idempotency record remain available.
 The UI renders payloads as escaped text, never HTML, and clears history/details on a
 workspace switch. `/events` supports endpoint filtering, pagination, live updates and manual refresh;
 `/events/:eventId` displays event details. There are no fake delivery metrics.
