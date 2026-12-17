@@ -592,14 +592,12 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
         .expect(200);
     const hook = 'https://hooks.slack.com/services/example/team/' + randomUUID();
     const dispatch = app.get(SlackDispatcher);
-    const send = jest
-      .spyOn(app.get(DeliveryHttpClient), 'send')
-      .mockResolvedValue({
-        statusCode: 400,
-        durationMs: 3,
-        retryable: false,
-        errorCode: 'HTTP_ERROR',
-      });
+    const send = jest.spyOn(app.get(DeliveryHttpClient), 'send').mockResolvedValue({
+      statusCode: 400,
+      durationMs: 3,
+      retryable: false,
+      errorCode: 'HTTP_ERROR',
+    });
     const publish = jest.spyOn(app.get(LiveBus), 'publish');
     try {
       await settings({ inApp: false, slackWebhook: hook });
