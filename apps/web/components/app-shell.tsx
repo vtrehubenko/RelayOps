@@ -18,6 +18,7 @@ const navigation = [
   ['/events', 'inbox', 'Events'],
   ['/deliveries', 'pulse', 'Deliveries'],
   ['/failures', 'alert', 'Failed deliveries'],
+  ['/integrations', 'code', 'Integrations'],
   ['/workspaces', 'layers', 'Workspaces'],
   ['/settings', 'settings', 'Settings'],
 ] as const;
