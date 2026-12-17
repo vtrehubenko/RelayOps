@@ -29,4 +29,28 @@ describe('health HTTP endpoint', () => {
     const response = await request(app.getHttpServer()).get('/docs-json').expect(200);
     expect(response.body.paths['/health'].get.responses['200']).toBeDefined();
   });
+  it('only authorizes the configured browser origin and disables framing', async () => {
+    const result = await request(app.getHttpServer())
+      .get('/health')
+      .set('Origin', 'https://other.example')
+      .expect(200);
+    expect(result.headers['access-control-allow-origin']).toBeUndefined();
+    expect(result.headers['x-frame-options']).toBe('DENY');
+    expect(result.headers['x-powered-by']).toBeUndefined();
+  });
+  it('keeps production documentation private and sets strict transport security', async () => {
+    const module = await Test.createTestingModule({ imports: [HealthModule] }).compile();
+    const prod = module.createNestApplication({ bodyParser: false });
+    configureApp(prod, 'https://app.example.com', true);
+    await prod.init();
+    try {
+      const missing = await request(prod.getHttpServer()).get('/docs-json?key=private').expect(404);
+      expect(missing.body.message).toBe('Route not found.');
+      await request(prod.getHttpServer())
+        .get('/health')
+        .expect('Strict-Transport-Security', 'max-age=31536000');
+    } finally {
+      await prod.close();
+    }
+  });
 });

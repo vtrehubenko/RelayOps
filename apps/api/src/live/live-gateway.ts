@@ -117,6 +117,12 @@ export class LiveGateway implements OnModuleInit, OnModuleDestroy {
           reject('503 Service Unavailable');
           return;
         }
+        let open = 0;
+        for (const peer of this.peers.values()) if (peer.hash === hash) open++;
+        if (open >= 8 || this.peers.size >= 1000) {
+          reject('429 Too Many Requests');
+          return;
+        }
         this.server.handleUpgrade(req, socket, head, (ws) => {
           const peer: Peer = {
             workspaceId,

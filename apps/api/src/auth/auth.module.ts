@@ -10,6 +10,6 @@ import { RateLimitModule } from '../common/rate-limit.module';
   imports: [DatabaseModule, RateLimitModule],
   controllers: [AuthController],
   providers: [AuthService, AuthGuard, AuthRateGuard],
-  exports: [AuthGuard, AuthService],
+  exports: [AuthGuard, AuthService, RateLimitModule],
 })
 export class AuthModule {}

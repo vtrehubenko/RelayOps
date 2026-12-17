@@ -1,16 +1,23 @@
 import type { INestApplication } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import type { Server } from 'node:http';
 import cookieParser from 'cookie-parser';
 import { json, raw } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { HttpErrorFilter } from './common/http-error.filter';
 import { isIngestionRequest, MAX_WEBHOOK_BODY_BYTES } from './ingestion/payload';
 
-export function configureApp(app: INestApplication, webOrigin: string): void {
+export function configureApp(app: INestApplication, webOrigin: string, production = false): void {
+  const server = app.getHttpServer() as Server;
+  server.headersTimeout = 10000;
+  server.requestTimeout = 30000;
+  server.keepAliveTimeout = 5000;
+  server.maxRequestsPerSocket = 1000;
+  app.getHttpAdapter().getInstance().disable('x-powered-by');
   app.use(cookieParser());
   app.useGlobalFilters(new HttpErrorFilter());
   app.enableCors({
-    origin: webOrigin,
+    origin: [webOrigin],
     credentials: true,
     methods: ['GET', 'POST', 'PATCH'],
     allowedHeaders: ['Content-Type', 'X-RelayOps-Client'],
@@ -18,6 +25,9 @@ export function configureApp(app: INestApplication, webOrigin: string): void {
   app.use((request: Request, response: Response, next: NextFunction) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    response.setHeader('X-Frame-Options', 'DENY');
+    if (production) response.setHeader('Strict-Transport-Security', 'max-age=31536000');
     if (
       !['GET', 'HEAD', 'OPTIONS'].includes(request.method) &&
       !isIngestionRequest(request.method, request.path) &&
@@ -29,17 +39,13 @@ export function configureApp(app: INestApplication, webOrigin: string): void {
     next();
   });
   const rawParser = raw({ type: () => true, limit: MAX_WEBHOOK_BODY_BYTES, inflate: false });
-  const jsonParser = json({ limit: '100kb' });
+  const jsonParser = json({ limit: '100kb', inflate: false });
   app.use((request: Request, response: Response, next: NextFunction) => {
     const ingestion = isIngestionRequest(request.method, request.path);
-    if (
-      ingestion &&
-      request.headers['content-encoding'] &&
-      request.headers['content-encoding'] !== 'identity'
-    ) {
+    if (request.headers['content-encoding'] && request.headers['content-encoding'] !== 'identity') {
       response
         .status(415)
-        .json({ statusCode: 415, message: 'Compressed webhook bodies are not supported.' });
+        .json({ statusCode: 415, message: 'Compressed request bodies are not supported.' });
       return;
     }
     (ingestion ? rawParser : jsonParser)(request, response, (error?: unknown) => {
@@ -62,6 +68,7 @@ export function configureApp(app: INestApplication, webOrigin: string): void {
     });
   });
   app.enableShutdownHooks();
+  if (production) return;
   const config = new DocumentBuilder()
     .setTitle('RelayOps API')
     .setDescription('Reliable webhooks. Complete visibility.')

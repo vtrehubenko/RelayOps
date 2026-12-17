@@ -51,7 +51,11 @@ try {
     headers: { Origin: 'http://localhost:3100' },
   });
   assert.equal(cors.headers.get('access-control-allow-origin'), 'http://localhost:3100');
-  const html = await (await waitFor('http://127.0.0.1:3100')).text();
+  const homepage = await waitFor('http://127.0.0.1:3100');
+  assert.equal(homepage.headers.get('x-frame-options'), 'DENY');
+  assert.equal(homepage.headers.get('referrer-policy'), 'no-referrer');
+  assert.match(homepage.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
+  const html = await homepage.text();
   assert.ok(html.includes('Reliable webhooks'));
   assert.ok(html.includes('Backend connection'));
   const spec = await (await fetch('http://127.0.0.1:3101/docs-json')).json();

@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import request from 'supertest';
 import Redis from 'ioredis';
 import { AppModule } from '../src/app.module';
@@ -69,6 +70,20 @@ describe('authentication and tenant isolation (real PostgreSQL and Redis)', () =
     await app?.close();
   });
 
+  it('can close registration without invalidating existing sessions', async () => {
+    const config = app.get(ConfigService);
+    const original = config.get<boolean>('ALLOW_REGISTRATION');
+    try {
+      config.set('ALLOW_REGISTRATION', false);
+      await send('post', '/auth/register')
+        .send({ email: 'closed@example.com', name: 'Closed', password })
+        .expect(403);
+      expect(await db.user.count({ where: { email: 'closed@example.com' } })).toBe(0);
+      await request(app.getHttpServer()).get('/auth/me').set('Cookie', aliceCookie).expect(200);
+    } finally {
+      config.set('ALLOW_REGISTRATION', original);
+    }
+  });
   it('normalizes email, hashes credentials, and returns only public profile fields', async () => {
     const user = await db.user.findUniqueOrThrow({ where: { id: aliceId } });
     expect(user.email).toBe('alice@example.com');
