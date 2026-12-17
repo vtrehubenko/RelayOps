@@ -69,6 +69,13 @@ export async function httpsReceiver() {
           response.writeHead(429, { 'Retry-After': '2' }).end();
           return;
         }
+        if (
+          request.url === '/restart' &&
+          received.filter((item) => item.path === '/restart').length === 1
+        ) {
+          response.writeHead(500, { 'Retry-After': '3' }).end();
+          return;
+        }
         if (request.url === '/error') {
           response.writeHead(503).end('failure');
           return;

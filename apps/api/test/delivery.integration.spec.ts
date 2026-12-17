@@ -24,6 +24,7 @@ import { validateEnvironment } from '../src/config/environment';
 import { configureApp } from '../src/configure-app';
 import { tokenHash } from '../src/auth/auth.service';
 import { httpsReceiver } from './helpers/https-receiver';
+import { redisLink } from './helpers/redis-link';
 
 async function until(check: () => Promise<boolean>) {
   const deadline = Date.now() + 10000;
@@ -193,6 +194,26 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
       await expect(once(socket, 'open')).rejects.toThrow(String(code));
     }
   });
+  it('limits concurrent subscriptions per session and releases capacity on close', async () => {
+    const connections = Array.from({ length: 8 }, () => subscribe(workspaceId, cookie).socket);
+    try {
+      await Promise.all(connections.map((socket) => once(socket, 'open')));
+      const excess = subscribe(workspaceId, cookie);
+      await expect(once(excess.socket, 'open')).rejects.toThrow('429');
+      const other = subscribe(workspaceId, owner).socket;
+      connections.push(other);
+      await once(other, 'open');
+      const first = connections[0]!;
+      const closed = once(first, 'close');
+      first.close();
+      await closed;
+      const replacement = subscribe(workspaceId, cookie).socket;
+      connections.push(replacement);
+      await once(replacement, 'open');
+    } finally {
+      for (const socket of connections) socket.terminate();
+    }
+  });
   it('streams only committed workspace changes and isolates other subscribers', async () => {
     const a = subscribe(workspaceId, cookie);
     const b = subscribe(otherWorkspaceId, outsider);
@@ -280,6 +301,23 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
     expect(await db.delivery.count({ where: { eventId: first.body.eventId as string } })).toBe(1);
     expect((await db.delivery.findUniqueOrThrow({ where: { id: rows[0]!.id } })).url).toBe(
       receiver.url('/ok'),
+    );
+  });
+  it('rejects excessive fan-out atomically and accepts a retry at the destination limit', async () => {
+    const endpoint = await source(Array.from({ length: 51 }, (_, index) => '/target-' + index));
+    const key = randomUUID();
+    await ingest(endpoint.publicId, key).expect(503);
+    expect(await db.webhookEvent.count({ where: { endpointId: endpoint.id } })).toBe(0);
+    await db.destination.update({
+      where: { id: endpoint.destinations[0]!.id },
+      data: { isActive: false },
+    });
+    const accepted = await ingest(endpoint.publicId, key).expect(202);
+    expect(accepted.body.duplicate).toBe(false);
+    const duplicate = await ingest(endpoint.publicId, key).expect(202);
+    expect(duplicate.body).toEqual({ eventId: accepted.body.eventId, duplicate: true });
+    expect(await db.delivery.count({ where: { eventId: accepted.body.eventId as string } })).toBe(
+      50,
     );
   });
   it('rolls back event and outbox when delivery snapshot persistence fails', async () => {
@@ -950,6 +988,92 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
         },
       }),
     ).rejects.toMatchObject({ code: 'P2003' });
+  });
+  it('releases the outbox lease after a lost Redis connection and publishes once on recovery', async () => {
+    const event = await receivedEvent((await source()).publicId);
+    const id = event.deliveries[0]!.id;
+    const link = await redisLink(
+      config.getOrThrow<string>('REDIS_HOST'),
+      config.getOrThrow<number>('REDIS_PORT'),
+    );
+    const publisher = new DeliveryQueue(
+      db,
+      new ConfigService({
+        ...validateEnvironment(process.env),
+        REDIS_HOST: '127.0.0.1',
+        REDIS_PORT: link.port,
+      }),
+    );
+    const isolated = new DeliveryDispatcher(app.get(LiveBus), db, publisher);
+    try {
+      await publisher.queue.waitUntilReady();
+      const client = await publisher.queue.client;
+      link.interrupt();
+      await until(async () => client.status !== 'ready');
+      await expect(isolated.dispatchOne()).rejects.toThrow();
+      expect(
+        await db.webhookOutbox.findUniqueOrThrow({ where: { eventId: event.id } }),
+      ).toMatchObject({
+        processedAt: null,
+        lockedUntil: null,
+        lockToken: null,
+      });
+      expect(await queue.queue.getJob(id)).toBeUndefined();
+      expect(await db.delivery.findUniqueOrThrow({ where: { id } })).toMatchObject({
+        queuedAt: null,
+        status: 'PENDING',
+        attemptCount: 0,
+      });
+      link.restore();
+      await until(async () => client.status === 'ready');
+      expect(await isolated.dispatchOne()).toBe(true);
+      expect(await isolated.dispatchOne()).toBe(false);
+      expect(await queue.queue.getWaitingCount()).toBe(1);
+      expect((await queue.queue.getJob(id))?.data).toEqual({ deliveryId: id });
+    } finally {
+      link.restore();
+      await publisher.close();
+      await link.close();
+    }
+  });
+  it('resumes an HTTP 500 retry in a fresh worker with the original payload and key', async () => {
+    const event = await receivedEvent((await source(['/restart'])).publicId);
+    const id = event.deliveries[0]!.id;
+    async function runUntil(status: 'RETRY_SCHEDULED' | 'SUCCEEDED') {
+      const context = await Test.createTestingModule({ imports: [DeliveryWorkerModule] })
+        .overrideProvider(ConfigService)
+        .useValue(config)
+        .overrideProvider(DestinationPolicy)
+        .useValue(policy)
+        .compile();
+      const instance = context.get(DeliveryRuntime);
+      try {
+        await context.init();
+        await instance.start();
+        await until(
+          async () => (await db.delivery.findUniqueOrThrow({ where: { id } })).status === status,
+        );
+      } finally {
+        await instance.stop();
+        await context.close();
+      }
+    }
+    await runUntil('RETRY_SCHEDULED');
+    const pending = await db.delivery.findUniqueOrThrow({ where: { id } });
+    expect(pending.attemptCount).toBe(1);
+    expect(pending.nextAttemptAt).toBeInstanceOf(Date);
+    await runUntil('SUCCEEDED');
+    const attempts = await db.deliveryAttempt.findMany({
+      where: { deliveryId: id },
+      orderBy: { number: 'asc' },
+    });
+    expect(attempts.map((row) => row.statusCode)).toEqual([500, 204]);
+    expect(attempts[1]!.startedAt.getTime()).toBeGreaterThanOrEqual(
+      pending.nextAttemptAt!.getTime(),
+    );
+    const requests = receiver.received.filter((item) => item.path === '/restart');
+    expect(requests.map((item) => item.headers['idempotency-key'])).toEqual([id, id]);
+    expect(requests.map((item) => item.body.toString())).toEqual([raw, raw]);
   });
   it('stops the real runtime gracefully after completing an active HTTPS request', async () => {
     const endpoint = await source(['/slow']);
