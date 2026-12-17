@@ -67,6 +67,7 @@ export function configureApp(app: INestApplication, webOrigin: string): void {
     .setDescription('Reliable webhooks. Complete visibility.')
     .setVersion('0.1.0')
     .addCookieAuth('relayops_session')
+    .addBearerAuth()
     .build();
   SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, config));
 }

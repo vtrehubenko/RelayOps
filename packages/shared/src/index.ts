@@ -4,6 +4,7 @@ export * from './events';
 export * from './deliveries';
 export * from './live';
 export * from './analytics';
+export * from './integrations';
 
 export interface DashboardSummary {
   receivedEvents: number;

@@ -244,6 +244,90 @@ describe('endpoint configuration and tenant isolation (real PostgreSQL)', () => 
       .send({ name: 'Injected', url: 'https://example.com', workspaceId: otherWorkspaceId })
       .expect(400);
   });
+  it('limits API keys by tenant and explicit scope and permanently revokes access', async () => {
+    const path = '/workspaces/' + workspaceId + '/api-keys';
+    const input = { name: 'Monitor', scopes: ['events:read'] };
+    await send('get', path, member).expect(403);
+    await send('post', path, member).send(input).expect(403);
+    await send('post', path)
+      .send({ ...input, scopes: ['admin'] })
+      .expect(400);
+    const issued = await send('post', path).send(input).expect(201);
+    const token = issued.body.token as string;
+    const id = issued.body.id as string;
+    expect(token).toMatch(/^ro_[a-f0-9]{64}$/);
+    expect(issued.body.tokenHash).toBeUndefined();
+    const stored = await db.apiKey.findUniqueOrThrow({ where: { id } });
+    expect(stored.tokenHash).toBe(tokenHash(token));
+    const list = await send('get', path).expect(200);
+    expect(list.text).not.toContain(token);
+    expect(list.text).not.toContain(stored.tokenHash);
+    const reports = (resource: string, tenant = workspaceId, key = token) =>
+      request(app.getHttpServer())
+        .get('/v1/workspaces/' + tenant + '/' + resource)
+        .set('Authorization', 'Bearer ' + key);
+    await reports('events').expect(200);
+    await reports('events', otherWorkspaceId).expect(401);
+    await reports('deliveries').expect(403);
+    await reports('analytics').expect(403);
+    await request(app.getHttpServer())
+      .get(path)
+      .set('Authorization', 'Bearer ' + token)
+      .expect(401);
+    await send('post', '/workspaces/' + otherWorkspaceId + '/api-keys/' + id + '/revoke').expect(
+      404,
+    );
+    await send('post', path + '/' + id + '/revoke', member).expect(403);
+    await send('post', path + '/' + id + '/revoke').expect(204);
+    await reports('events').expect(401);
+    const second = await send('post', path)
+      .send({ name: 'Stats', scopes: ['analytics:read', 'deliveries:read'] })
+      .expect(201);
+    await reports('deliveries', workspaceId, second.body.token as string).expect(200);
+    await reports(
+      'analytics?from=2025-01-01&to=2025-01-02',
+      workspaceId,
+      second.body.token as string,
+    ).expect(200);
+    await reports('events', workspaceId, second.body.token as string).expect(403);
+  });
+  it('validates provider secrets and requires owners for encrypted notification preferences', async () => {
+    await send('post', base()).send({ provider: 'STRIPE', name: 'Stripe' }).expect(400);
+    const hook = await send('post', base())
+      .send({ provider: 'STRIPE', name: 'Stripe', signingSecret: secret })
+      .expect(201);
+    expect(hook.body.provider).toBe('STRIPE');
+    await send('patch', base() + '/' + hook.body.id)
+      .send({ signingSecret: null })
+      .expect(400);
+    await send('patch', base() + '/' + hook.body.id)
+      .send({ provider: 'GENERIC' })
+      .expect(400);
+    const path = '/workspaces/' + workspaceId + '/notifications';
+    const slackWebhook = 'https://hooks.slack.com/services/example/team/' + randomUUID();
+    await send('patch', path, member).send({ slackWebhook }).expect(403);
+    await send('patch', path).send({ slackWebhook: 'https://example.com/' }).expect(400);
+    expect((await send('get', path).expect(200)).body).toEqual({
+      slackConfigured: false,
+      inApp: true,
+    });
+    const result = await send('patch', path).send({ inApp: false, slackWebhook }).expect(200);
+    expect(result.body).toEqual({ slackConfigured: true, inApp: false });
+    const settings = await db.notificationSettings.findUniqueOrThrow({ where: { workspaceId } });
+    expect(settings.slackCiphertext).not.toContain(slackWebhook);
+    expect(
+      decryptSecret(
+        settings.slackCiphertext!,
+        process.env.SECRETS_ENCRYPTION_KEY!,
+        'slack:' + workspaceId,
+      ),
+    ).toBe(slackWebhook);
+    expect((await send('get', path).expect(200)).body).toEqual(result.body);
+    expect((await send('patch', path).send({ slackWebhook: null }).expect(200)).body).toEqual({
+      slackConfigured: false,
+      inApp: false,
+    });
+  });
   it('documents configuration routes and leaves ingestion POST-only', async () => {
     const spec = await request(app.getHttpServer()).get('/docs-json').expect(200);
     expect(spec.body.paths['/workspaces/{workspaceId}/endpoints'].post).toBeDefined();

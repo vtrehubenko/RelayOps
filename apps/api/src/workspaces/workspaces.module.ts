@@ -10,6 +10,6 @@ import { AnalyticsService } from './analytics.service';
   imports: [AuthModule, DatabaseModule],
   controllers: [WorkspacesController],
   providers: [WorkspacesService, WorkspaceGuard, AnalyticsService],
-  exports: [WorkspacesService, WorkspaceGuard],
+  exports: [WorkspacesService, WorkspaceGuard, AnalyticsService],
 })
 export class WorkspacesModule {}

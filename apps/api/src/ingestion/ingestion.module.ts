@@ -12,6 +12,9 @@ import { EventsController } from '../events/events.controller';
 import { DeliveryReadController } from '../delivery/read.controller';
 import { DeliveryReadService } from '../delivery/read.service';
 import { DeliveryActionsController } from '../delivery/actions.controller';
+import { IntegrationSettingsController } from '../integrations/settings.controller';
+import { ReportsController } from '../integrations/reports.controller';
+import { ApiKeyGuard } from '../integrations/api-key.guard';
 
 @Module({
   imports: [LiveBusModule, DatabaseModule, AuthModule, WorkspacesModule, RateLimitModule],
@@ -20,7 +23,9 @@ import { DeliveryActionsController } from '../delivery/actions.controller';
     EventsController,
     DeliveryReadController,
     DeliveryActionsController,
+    ReportsController,
+    IntegrationSettingsController,
   ],
-  providers: [IngestionService, IngestionGuard, EventsService, DeliveryReadService],
+  providers: [IngestionService, IngestionGuard, EventsService, DeliveryReadService, ApiKeyGuard],
 })
 export class IngestionModule {}
