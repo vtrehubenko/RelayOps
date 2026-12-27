@@ -15,7 +15,8 @@
 - Phase 10: implemented. See [production settings, retention and verification](phase-10-verification.md). Phases 7–10 and the pnpm installation fix were pushed through `2a10f99`. [Hosted CI](https://github.com/vtrehubenko/RelayOps/actions/runs/50040376622) passed.
 - Phase 11: implemented and pushed through `1781752`. See [test coverage](phase-11-verification.md) and [hosted CI](https://github.com/vtrehubenko/RelayOps/actions/runs/52102215011).
 - Phase 12: release tooling and monitoring implemented. The [deployment guide](deployment.md) covers the isolated demo and production setup. Public deployment remains pending explicit approval and hosting configuration.
-- Phases 13–14: not started. The roadmap below is long-term context, not authorization to implement subsequent phases.
+- Phase 13: implemented and verified locally. See the [portfolio README](../README.md), [architecture and database diagrams](architecture.md), [API reference](api.md) and [interactive invoice demo](demo.md). The demo runs on loopback with synthetic data. Public hosting remains pending.
+- Phase 14 is optional and has not started. Further implementation requires a separate assignment.
 
 The original current-task instruction at the end of this roadmap predates the separate Phase 1 assignment.
 
