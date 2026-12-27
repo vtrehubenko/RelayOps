@@ -1,0 +1,9 @@
+# Use a dedicated hostname and loopback ports per environment.
+{$RELAYOPS_HOST} {
+  handle /ingest/* {
+    reverse_proxy 127.0.0.1:{$API_BIND_PORT:3301}
+  }
+  handle {
+    reverse_proxy 127.0.0.1:{$WEB_BIND_PORT:3300}
+  }
+}

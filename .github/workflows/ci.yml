@@ -3,11 +3,19 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 'Release destination after successful checks'
+        required: true
+        type: choice
+        default: checks-only
+        options: [checks-only, demo, production]
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -39,6 +47,8 @@ jobs:
       - run: pnpm test:live
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm test:e2e
+      - run: bash -n deploy/release.sh
+      - run: pnpm test:containers
       - name: Diagnostics
         if: failure()
         run: |
@@ -47,3 +57,32 @@ jobs:
       - name: Stop infrastructure
         if: always()
         run: docker compose down
+
+  release:
+    needs: checks
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.target == 'demo' || inputs.target == 'production')
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.target }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Transfer the checked commit to the approved host
+        shell: bash
+        env:
+          TARGET: ${{ inputs.target }}
+          SSH_HOST: ${{ secrets.RELEASE_SSH_HOST }}
+          SSH_KEY: ${{ secrets.RELEASE_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.RELEASE_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$SSH_HOST" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]+$ ]]
+          key="$RUNNER_TEMP/relayops-key"
+          hosts="$RUNNER_TEMP/relayops-hosts"
+          printf '%s\n' "$SSH_KEY" > "$key"
+          printf '%s\n' "$KNOWN_HOSTS" > "$hosts"
+          git archive "$GITHUB_SHA" | ssh -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes \
+            -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$hosts" "relayops@$SSH_HOST" \
+            "set -eu; cd /srv/relayops; mkdir -p releases; cd \$(mktemp -d releases/$GITHUB_SHA.XXXXXXXX); tar -xf -; bash deploy/release.sh $TARGET $GITHUB_SHA"
