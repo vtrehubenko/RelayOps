@@ -92,6 +92,9 @@ importers:
       ipaddr.js:
         specifier: 2.2.0
         version: 2.2.0
+      prisma:
+        specifier: 6.19.3
+        version: 6.19.3(typescript@5.9.3)
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
@@ -129,9 +132,6 @@ importers:
       jest:
         specifier: ^30.2.0
         version: 30.5.2(@types/node@24.19.5)(supports-color@8.1.1)
-      prisma:
-        specifier: 6.19.3
-        version: 6.19.3(typescript@5.9.3)
       supertest:
         specifier: ^7.1.0
         version: 7.3.2(supports-color@8.1.1)

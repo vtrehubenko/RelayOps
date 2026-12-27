@@ -12,6 +12,7 @@
     "test:smoke": "node scripts/smoke.mjs",
     "test:live": "node scripts/integration.mjs --live",
     "test:e2e": "node scripts/integration.mjs --browser",
+    "test:containers": "node scripts/containers.mjs",
     "worker": "pnpm --filter @relayops/api worker",
     "dev": "pnpm --filter @relayops/shared build && pnpm --parallel --filter @relayops/api --filter @relayops/web dev",
     "build": "pnpm -r build",

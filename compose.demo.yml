@@ -1,0 +1,13 @@
+services:
+  api:
+    environment:
+      RELAYOPS_DEMO: 'true'
+      ALLOW_REGISTRATION: 'false'
+      DELIVERY_ENABLED: 'false'
+      DELIVERY_ALLOWED_HOSTS: ''
+      PAYLOAD_RETENTION_DAYS: '1'
+  worker:
+    profiles: !override ['disabled']
+    environment:
+      DELIVERY_ENABLED: 'false'
+      DELIVERY_ALLOWED_HOSTS: ''

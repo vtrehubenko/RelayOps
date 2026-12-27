@@ -1,0 +1,129 @@
+x-service: &service
+  restart: unless-stopped
+  init: true
+  stop_grace_period: 55s
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: '5'
+
+x-probe: &probe
+  interval: 10s
+  timeout: 5s
+  retries: 5
+  start_period: 15s
+
+x-server: &server
+  <<: *service
+  image: relayops-api:${RELEASE_ID:?Set RELEASE_ID}
+  environment:
+    NODE_ENV: production
+    DATABASE_URL: &db postgresql://relayops:${POSTGRES_PASSWORD:?Set a URL-safe POSTGRES_PASSWORD}@postgres:5432/relayops?schema=public
+    REDIS_HOST: redis
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    SECRETS_ENCRYPTION_KEY: ${SECRETS_ENCRYPTION_KEY:?Set SECRETS_ENCRYPTION_KEY}
+    PAYLOAD_RETENTION_DAYS: ${PAYLOAD_RETENTION_DAYS:?Set PAYLOAD_RETENTION_DAYS}
+    WEB_ORIGIN: https://${RELAYOPS_HOST:?Set RELAYOPS_HOST}
+    WEBHOOK_INGESTION_ORIGIN: https://${RELAYOPS_HOST:?Set RELAYOPS_HOST}
+    ALLOW_REGISTRATION: ${ALLOW_REGISTRATION:-false}
+    DELIVERY_ENABLED: ${DELIVERY_ENABLED:-false}
+    DELIVERY_ALLOWED_HOSTS: ${DELIVERY_ALLOWED_HOSTS:-}
+    DELIVERY_CONCURRENCY: ${DELIVERY_CONCURRENCY:-1}
+    DELIVERY_TIMEOUT_MS: ${DELIVERY_TIMEOUT_MS:-10000}
+    DELIVERY_MAX_ATTEMPTS: ${DELIVERY_MAX_ATTEMPTS:-5}
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+    redis:
+      condition: service_healthy
+
+services:
+  postgres:
+    <<: *service
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: relayops
+      POSTGRES_DB: relayops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes: ['pgdata:/var/lib/postgresql/data']
+    healthcheck:
+      <<: *probe
+      test: ['CMD', 'pg_isready', '-U', 'relayops', '-d', 'relayops']
+  redis:
+    <<: *service
+    image: redis:7.4-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Set REDIS_PASSWORD}
+    command:
+      [
+        'sh',
+        '-ec',
+        'exec redis-server --appendonly yes --maxmemory-policy noeviction --requirepass "$$REDIS_PASSWORD"',
+      ]
+    volumes: ['redisdata:/data']
+    healthcheck:
+      <<: *probe
+      test: ['CMD-SHELL', 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -q PONG']
+  migrate:
+    image: relayops-api:${RELEASE_ID:?Set RELEASE_ID}
+    build:
+      context: .
+      target: api
+    restart: 'no'
+    environment:
+      DATABASE_URL: *db
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ['node', 'node_modules/prisma/build/index.js', 'migrate', 'deploy']
+  api:
+    <<: *server
+    ports: ['127.0.0.1:${API_BIND_PORT:-3301}:3001']
+    healthcheck:
+      <<: *probe
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1))",
+        ]
+  worker:
+    <<: *server
+    profiles: ['delivery']
+    command: ['node', 'dist/worker.js']
+    healthcheck:
+      <<: *probe
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3002/ready').then(r=>process.exit(r.ok?0:1))",
+        ]
+  web:
+    <<: *service
+    image: relayops-web:${RELEASE_ID:?Set RELEASE_ID}
+    build:
+      context: .
+      target: web
+    depends_on:
+      api:
+        condition: service_healthy
+    ports: ['127.0.0.1:${WEB_BIND_PORT:-3300}:3000']
+    healthcheck:
+      <<: *probe
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/health/ready').then(r=>process.exit(r.ok?0:1))",
+        ]
+
+volumes:
+  pgdata:
+  redisdata:

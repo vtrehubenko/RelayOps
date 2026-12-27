@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 
 const config: NextConfig = {
+  output: process.env.RELAYOPS_STANDALONE === 'true' ? 'standalone' : undefined,
   transpilePackages: ['@relayops/shared'],
   poweredByHeader: false,
   agentRules: false,
