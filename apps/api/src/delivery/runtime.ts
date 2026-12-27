@@ -14,6 +14,8 @@ export class DeliveryRuntime {
   private tick?: Promise<void>;
   private alertTick?: Promise<void>;
   private stopping = false;
+  private lastTick = 0;
+  private nextReport = 0;
   private stopPromise?: Promise<void>;
   constructor(
     private readonly config: ConfigService,
@@ -49,6 +51,11 @@ export class DeliveryRuntime {
     this.schedule();
     Logger.log('Delivery worker started. Existing ineligible events will not be sent.');
   }
+  async ready(): Promise<boolean> {
+    if (this.stopping || !this.worker?.isRunning() || Date.now() - this.lastTick > 20000)
+      return false;
+    return (await this.worker.client).status === 'ready';
+  }
   private schedule(): void {
     if (this.stopping) return;
     if (!this.alertTick)
@@ -64,7 +71,20 @@ export class DeliveryRuntime {
       try {
         for (let i = 0; i < 10 && !this.stopping; i++)
           if (!(await this.dispatcher.dispatchOne())) break;
-        if (!this.stopping) await this.dispatcher.reconcile();
+        if (!this.stopping) {
+          await this.dispatcher.reconcile();
+          this.lastTick = Date.now();
+          if (this.lastTick >= this.nextReport) {
+            this.nextReport = this.lastTick + 60000;
+            const counts = await this.queue.queue.getJobCounts(
+              'waiting',
+              'active',
+              'failed',
+              'delayed',
+            );
+            Logger.log({ event: 'queue.snapshot', ...counts }, 'worker');
+          }
+        }
       } catch {
         Logger.warn('Delivery dispatcher unavailable; publication will be retried.');
       }

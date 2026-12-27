@@ -1080,9 +1080,12 @@ describe('delivery pipeline (real PostgreSQL, Redis/BullMQ and controlled HTTPS)
     const event = await receivedEvent(endpoint.publicId);
     const id = event.deliveries[0]!.id;
     const before = receiver.received.length;
+    expect(await runtime.ready()).toBe(false);
     await runtime.start();
+    await until(() => runtime.ready());
     await until(async () => receiver.received.length > before);
     await runtime.stop();
+    expect(await runtime.ready()).toBe(false);
     runtimeStopped = true;
     expect((await db.delivery.findUniqueOrThrow({ where: { id } })).status).toBe('SUCCEEDED');
     const later = await receivedEvent(endpoint.publicId);

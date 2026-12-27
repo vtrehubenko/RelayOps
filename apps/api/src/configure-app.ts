@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import { json, raw } from 'express';
 import type { NextFunction, Request, Response } from 'express';
 import { HttpErrorFilter } from './common/http-error.filter';
+import { logRequest } from './common/operations';
 import { isIngestionRequest, MAX_WEBHOOK_BODY_BYTES } from './ingestion/payload';
 
 export function configureApp(app: INestApplication, webOrigin: string, production = false): void {
@@ -14,6 +15,7 @@ export function configureApp(app: INestApplication, webOrigin: string, productio
   server.keepAliveTimeout = 5000;
   server.maxRequestsPerSocket = 1000;
   app.getHttpAdapter().getInstance().disable('x-powered-by');
+  if (production) app.use(logRequest);
   app.use(cookieParser());
   app.useGlobalFilters(new HttpErrorFilter());
   app.enableCors({
@@ -67,7 +69,6 @@ export function configureApp(app: INestApplication, webOrigin: string, productio
       });
     });
   });
-  app.enableShutdownHooks();
   if (production) return;
   const config = new DocumentBuilder()
     .setTitle('RelayOps API')

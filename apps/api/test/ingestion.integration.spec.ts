@@ -12,6 +12,9 @@ import { PrismaService } from '../src/database/prisma.service';
 import { tokenHash } from '../src/auth/auth.service';
 import { encryptSecret } from '../src/endpoints/secret-cipher';
 import { MAX_WEBHOOK_BODY_BYTES } from '../src/ingestion/payload';
+import { ReadinessService } from '../src/health/readiness.service';
+import { redisLink } from './helpers/redis-link';
+import { validateEnvironment } from '../src/config/environment';
 
 describe('durable webhook ingestion (real PostgreSQL and Redis)', () => {
   let app: INestApplication;
@@ -96,6 +99,27 @@ describe('durable webhook ingestion (real PostgreSQL and Redis)', () => {
     await app?.close();
   });
 
+  it('checks migrated storage and Redis and recovers after an interrupted probe', async () => {
+    await request(app.getHttpServer()).get('/health/ready').expect(200, { status: 'ready' });
+    const env = validateEnvironment(process.env);
+    const link = await redisLink(env.REDIS_HOST, env.REDIS_PORT);
+    const probe = new ReadinessService(
+      db,
+      new ConfigService({ ...env, REDIS_HOST: '127.0.0.1', REDIS_PORT: link.port }),
+    );
+    try {
+      link.interrupt();
+      expect(await Promise.all([probe.ready(), probe.ready()])).toEqual([false, false]);
+      link.restore();
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+      expect(await probe.ready()).toBe(true);
+      probe.drain();
+      expect(await probe.ready()).toBe(false);
+    } finally {
+      probe.onModuleDestroy();
+      await link.close();
+    }
+  });
   it('accepts without a session/CSRF token only after event and outbox persistence', async () => {
     const response = await post(raw)
       .set('Authorization', 'Bearer should-not-be-stored')

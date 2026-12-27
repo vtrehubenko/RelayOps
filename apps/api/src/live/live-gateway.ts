@@ -169,6 +169,11 @@ export class LiveGateway implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  drain() {
+    this.ready = false;
+    for (const ws of this.peers.keys()) ws.close(1001, 'Server shutting down');
+  }
+
   onModuleDestroy() {
     clearInterval(this.flush);
     clearInterval(this.heartbeat);
