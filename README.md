@@ -216,6 +216,7 @@ CSRF checks. Configure a signing secret before accepting untrusted/public traffi
 | `pnpm test:smoke`                       | Built apps on 3100/3101; HTTP health, OpenAPI, and protected-route redirect                     |
 | `pnpm test:live`                        | Built apps on 3197/3001, isolated PostgreSQL schema and Redis prefix, WebSocket through Next.js |
 | `pnpm test:e2e`                         | Headless Chromium with two accounts, workspace setup, signed events, access checks and logout   |
+| `pnpm test:containers`                  | Disposable release stack with migration, recovery, health, shutdown and demo checks             |
 | `pnpm format` / `pnpm format:check`     | Write / check formatting                                                                        |
 | `pnpm db:generate` / `pnpm db:validate` | Generate client / validate schema                                                               |
 | `pnpm db:migrate --name <name>`         | Generate development migration after a schema change                                            |
@@ -279,7 +280,7 @@ Ingestion allows 300 attempts/minute per observed peer IP and 120/minute per end
 Redis failures reject ingestion with 503. Requests over quota receive 429 and Retry-After.
 Behind the Next proxy this is a shared proxy-IP quota; trusted ingress/client IP handling
 must be designed before public deployment. Redis failures fail authentication closed.
-`/health` is liveness only, not dependency readiness.
+`/health` checks liveness. `/health/ready` also checks PostgreSQL schema access and Redis.
 
 Email verification, password recovery, MFA, invitations and
 production audit logging are deferred. Do not deploy publicly without addressing
@@ -308,5 +309,6 @@ For live updates, open the exact origin configured in `WEB_ORIGIN` (normally
 `http://localhost:3000`). Allow WebSocket upgrades on `/api/live/:workspaceId` when
 using a reverse proxy. See [live monitoring and local checks](docs/phase-7-verification.md).
 
-Phase 12 will cover deployment and observability.
-Production also needs queue and metadata retention, storage quotas, readiness and deployment hardening.
+See the [deployment and recovery guide](docs/deployment.md) for the production
+and demo environments, migration procedure, runtime monitoring and manual release
+workflow. Pushes run checks only. The next planned phase is portfolio presentation.
