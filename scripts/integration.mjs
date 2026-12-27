@@ -43,9 +43,14 @@ try {
     [requireApi.resolve('prisma/build/index.js'), 'migrate', 'deploy'],
     { cwd: api, env, stdio: 'inherit' },
   );
-  if (process.argv.includes('--live')) {
-    const { checkLive } = await import('./live-smoke.mjs');
-    await checkLive(db, env);
+  if (process.argv.includes('--live') || process.argv.includes('--browser')) {
+    const { withTestServers, checkLive } = await import('./live-smoke.mjs');
+    if (process.argv.includes('--browser')) {
+      const { checkBrowser } = await import('./browser.mjs');
+      await withTestServers(env, checkBrowser);
+    } else {
+      await withTestServers(env, (origin) => checkLive(db, origin));
+    }
   } else {
     execFileSync(
       process.execPath,

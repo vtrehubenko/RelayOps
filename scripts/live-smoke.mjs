@@ -9,9 +9,10 @@ import { setTimeout } from 'node:timers/promises';
 import { URLSearchParams } from 'node:url';
 
 // Exercise the built Next rewrite, not just a direct connection to Nest.
-export async function checkLive(db, env) {
+const api = new URL('../apps/api/', import.meta.url);
+const requireApi = createRequire(new URL('package.json', api));
+export async function withTestServers(env, check) {
   const web = new URL('../apps/web/', import.meta.url);
-  const api = new URL('../apps/api/', import.meta.url);
   const routes = JSON.parse(readFileSync(new URL('.next/routes-manifest.json', web), 'utf8'));
   const target = routes.rewrites.afterFiles.find(
     (row) => row.source === '/api/:path*',
@@ -24,11 +25,8 @@ export async function checkLive(db, env) {
   assert.match(env.REDIS_KEY_PREFIX, /^test_[a-f0-9]{32}$/);
   assert.equal(new URL(env.DATABASE_URL).searchParams.get('schema'), env.REDIS_KEY_PREFIX);
   const origin = 'http://127.0.0.1:3197';
-  const requireApi = createRequire(new URL('package.json', api));
   const requireWeb = createRequire(new URL('package.json', web));
-  const { WebSocket } = requireApi('ws');
   const processes = [];
-  let socket;
   async function start(cwd, args, settings, url) {
     const probe = createServer();
     probe.listen(Number(new URL(url).port), '127.0.0.1');
@@ -59,6 +57,28 @@ export async function checkLive(db, env) {
       { NODE_ENV: 'production', PATH: process.env.PATH, API_URL: 'http://127.0.0.1:3001' },
       origin,
     );
+    await check(origin);
+  } finally {
+    await Promise.all(
+      processes.map(async (child) => {
+        if (child.exitCode !== null || child.signalCode !== null) return;
+        const exited = once(child, 'exit');
+        child.kill();
+        const force = globalThis.setTimeout(() => child.kill('SIGKILL'), 5000);
+        try {
+          await exited;
+        } finally {
+          globalThis.clearTimeout(force);
+        }
+      }),
+    );
+  }
+}
+
+export async function checkLive(db, origin) {
+  const { WebSocket } = requireApi('ws');
+  let socket;
+  try {
     const workspace = await db.workspace.create({
       data: { name: 'Live smoke', slug: randomUUID() },
     });
@@ -85,7 +105,7 @@ export async function checkLive(db, env) {
       },
     });
     const headers = { Cookie: 'relayops_session=' + token };
-    socket = new WebSocket('ws://127.0.0.1:3197/api/live/' + workspace.id, {
+    socket = new WebSocket(origin.replace(/^http/, 'ws') + '/api/live/' + workspace.id, {
       headers,
       origin,
       handshakeTimeout: 10000,
@@ -169,6 +189,5 @@ export async function checkLive(db, env) {
     );
   } finally {
     socket?.terminate();
-    for (const child of processes) child.kill();
   }
 }
