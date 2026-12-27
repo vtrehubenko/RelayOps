@@ -11,7 +11,7 @@ export interface ReceivedRequest {
   headers: Record<string, string | string[] | undefined>;
   body: Buffer;
 }
-export async function httpsReceiver() {
+export async function httpsReceiver(statusFor?: (request: ReceivedRequest) => number) {
   const directory = mkdtempSync(join(tmpdir(), 'relayops-tls-'));
   const keyPath = join(directory, 'key.pem');
   const certPath = join(directory, 'cert.pem');
@@ -46,11 +46,19 @@ export async function httpsReceiver() {
       const chunks: Buffer[] = [];
       request.on('data', (chunk: Buffer) => chunks.push(chunk));
       request.on('end', () => {
-        received.push({
+        const incoming = {
           path: request.url ?? '/',
           headers: request.headers,
           body: Buffer.concat(chunks),
-        });
+        };
+        if (statusFor) {
+          const status = statusFor(incoming);
+          response
+            .writeHead(status, status === 429 || status === 503 ? { 'Retry-After': '3' } : {})
+            .end();
+          return;
+        }
+        received.push(incoming);
         if (request.url === '/timeout') return;
         if (request.url === '/slow') {
           setTimeout(() => {

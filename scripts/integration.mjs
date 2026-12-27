@@ -13,6 +13,12 @@ const { PrismaClient } = requireApi('@prisma/client');
 const Redis = requireApi('ioredis');
 const schema = `test_${randomUUID().replaceAll('-', '')}`;
 const url = new URL(process.env.DATABASE_URL);
+const demo = process.argv.includes('--demo');
+if (demo) {
+  const local = ['127.0.0.1', 'localhost', '[::1]'];
+  if (!local.includes(url.hostname) || !local.includes(process.env.REDIS_HOST ?? 'localhost'))
+    throw new Error('Use local PostgreSQL and Redis for the demo.');
+}
 url.searchParams.set('schema', schema);
 const env = {
   ...process.env,
@@ -43,7 +49,10 @@ try {
     [requireApi.resolve('prisma/build/index.js'), 'migrate', 'deploy'],
     { cwd: api, env, stdio: 'inherit' },
   );
-  if (process.argv.includes('--live') || process.argv.includes('--browser')) {
+  if (demo) {
+    const { runDemo } = await import('./demo.mjs');
+    await runDemo(env, db);
+  } else if (process.argv.includes('--live') || process.argv.includes('--browser')) {
     const { withTestServers, checkLive } = await import('./live-smoke.mjs');
     if (process.argv.includes('--browser')) {
       const { checkBrowser } = await import('./browser.mjs');
@@ -63,7 +72,7 @@ try {
       { cwd: api, env, stdio: 'inherit' },
     );
   }
-  console.log('Integration suite passed using an isolated database schema.');
+  if (!demo) console.log('Integration suite passed using an isolated database schema.');
 } finally {
   // Only the randomly generated schema and Redis namespace from this run are removed.
   await db.$executeRawUnsafe(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);

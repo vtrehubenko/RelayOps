@@ -8,6 +8,9 @@
     "pnpm": "11.25.0"
   },
   "scripts": {
+    "demo": "pnpm --filter @relayops/api exec tsc -p tsconfig.demo.json && node scripts/integration.mjs --demo",
+    "demo:verify": "pnpm demo --verify",
+    "demo:screenshots": "pnpm demo --screenshots",
     "test:integration": "pnpm --filter @relayops/shared build && pnpm db:generate && node scripts/integration.mjs",
     "test:smoke": "node scripts/smoke.mjs",
     "test:live": "node scripts/integration.mjs --live",

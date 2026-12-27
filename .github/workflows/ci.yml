@@ -45,6 +45,7 @@ jobs:
       - run: pnpm build
       - run: pnpm test:smoke
       - run: pnpm test:live
+      - run: pnpm demo:verify
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm test:e2e
       - run: bash -n deploy/release.sh

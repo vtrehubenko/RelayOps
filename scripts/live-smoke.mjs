@@ -11,7 +11,7 @@ import { URLSearchParams } from 'node:url';
 // Exercise the built Next rewrite, not just a direct connection to Nest.
 const api = new URL('../apps/api/', import.meta.url);
 const requireApi = createRequire(new URL('package.json', api));
-export async function withTestServers(env, check) {
+export async function withTestServers(env, check, apiEntry = 'dist/main.js') {
   const web = new URL('../apps/web/', import.meta.url);
   const routes = JSON.parse(readFileSync(new URL('.next/routes-manifest.json', web), 'utf8'));
   const target = routes.rewrites.afterFiles.find(
@@ -47,7 +47,7 @@ export async function withTestServers(env, check) {
   try {
     await start(
       api,
-      ['dist/main.js'],
+      [apiEntry],
       { ...env, WEB_ORIGIN: origin, PORT: '3001' },
       'http://127.0.0.1:3001/health',
     );
