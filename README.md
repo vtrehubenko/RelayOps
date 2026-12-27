@@ -212,9 +212,10 @@ CSRF checks. Configure a signing secret before accepting untrusted/public traffi
 | `pnpm build`                            | Generate Prisma and build in dependency order                                                   |
 | `pnpm lint` / `pnpm typecheck`          | ESLint / strict TypeScript                                                                      |
 | `pnpm test`                             | Contract, API unit/HTTP, frontend form and flow tests                                           |
-| `pnpm test:integration`                 | Real PostgreSQL/Redis authentication and tenant isolation tests                                 |
+| `pnpm test:integration`                 | PostgreSQL, Redis, BullMQ, local TLS delivery, worker recovery, auth and tenant isolation       |
 | `pnpm test:smoke`                       | Built apps on 3100/3101; HTTP health, OpenAPI, and protected-route redirect                     |
 | `pnpm test:live`                        | Built apps on 3197/3001, isolated PostgreSQL schema and Redis prefix, WebSocket through Next.js |
+| `pnpm test:e2e`                         | Headless Chromium with two accounts, workspace setup, signed events, access checks and logout   |
 | `pnpm format` / `pnpm format:check`     | Write / check formatting                                                                        |
 | `pnpm db:generate` / `pnpm db:validate` | Generate client / validate schema                                                               |
 | `pnpm db:migrate --name <name>`         | Generate development migration after a schema change                                            |
@@ -227,6 +228,13 @@ resources. Use a development/test database account with schema creation permissi
 These tests do not reset your application tables. Delivery tests use a controlled local
 HTTPS receiver with ephemeral certificates (OpenSSL required); no third-party destination
 receives test or application payloads.
+
+For browser tests, install Chromium once with `pnpm exec playwright install --only-shell chromium`.
+On a Linux host missing browser libraries, the `--with-deps` option also installs
+system packages and may require administrator access. Build with the default local
+API URL and run `pnpm test:live` and `pnpm test:e2e` sequentially. Both start and
+stop their own servers on ports 3001 and 3197. Stop the development API first.
+See the [QA guide](docs/phase-11-verification.md) for the test matrix and isolation details.
 
 After editing shared contracts, rebuild `@relayops/shared` or restart development.
 After editing Prisma, regenerate the client and restart the API.
@@ -294,11 +302,11 @@ processes, including `hooks.slack.com` if using Slack. New API keys expire in 90
 
 CI installs locked dependencies, starts Compose, validates/applies migrations, checks
 formatting/lint/types, runs unit/component and database integration tests, builds, and
-runs HTTP smoke tests. Deployment and pushing code require explicit owner permission.
+runs HTTP, WebSocket and Chromium tests. Deployment and pushing code require explicit owner permission.
 
 For live updates, open the exact origin configured in `WEB_ORIGIN` (normally
 `http://localhost:3000`). Allow WebSocket upgrades on `/api/live/:workspaceId` when
 using a reverse proxy. See [live monitoring and local checks](docs/phase-7-verification.md).
 
-Phase 11 will cover testing and quality assurance.
+Phase 12 will cover deployment and observability.
 Production also needs queue and metadata retention, storage quotas, readiness and deployment hardening.
